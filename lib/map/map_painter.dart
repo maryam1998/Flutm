@@ -71,7 +71,7 @@ final Map<String, double> _arriveAt = {};
 
 /// مکثِ پاها روی آیکونِ هدف و مدتِ کلِ جشن (ثانیه)
 const double _kArriveHold = 5.0;
-const double _kCelebrateDur = 3.6;
+const double _kCelebrateDur = 5.0;
 
 /// کلیدِ روزهای انجام‌شده‌ی یک شاخه (تیک، متن، زمان یا ثبتِ ساعت)؛ قدیمی ← تازه
 List<String> actionDoneDays(ActionNode a) {
@@ -1370,13 +1370,14 @@ class MapPainter extends CustomPainter {
       if (el < 0 || el > _kCelebrateDur) {
         _arriveAt.remove(g.id);
       } else {
-        _arriveCelebration(canvas, c, math.max(r, r0), el, g.id);
+        _arriveCelebration(canvas, c, math.max(r, r0), el,
+            '${g.id}@${ar.toStringAsFixed(3)}'); // هر رسیدن = الگوی تازه
       }
     }
   }
 
-  /// جشنِ آرامِ رسیدن به هدف: سه فواره‌ی رنگیِ آبشاری که از بالای آیکون بالا
-  /// می‌روند و مثل نورافشانی فرو می‌ریزند + چند ستاره‌ی چشمک‌زن. بدون صدا و لرزش؛
+  /// جشنِ آرامِ رسیدن به هدف: سه فشفشه که از بالای آیکون به آسمان می‌روند،
+  /// مثل گل باز می‌شوند و جرقه‌هایشان آبشاری فرو می‌ریزد + چند ستاره‌ی چشمک‌زن. بدون صدا و لرزش؛
   /// کوتاه و ملایم تا هر بار که قدم‌ها به هدف می‌رسند، حسِ «نتیجه می‌دهد» بدهد.
   void _arriveCelebration(
       Canvas canvas, Offset c, double r, double el, String id) {
@@ -1404,46 +1405,112 @@ class MapPainter extends CustomPainter {
               .withValues(alpha: 0.20 * glowK * fade)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));
 
-    // سه فواره: وسط و دو طرف (کمی به بیرون مایل)
-    const lean = [0.0, -0.38, 0.38];
-    const perFountain = 16;
-    const life = 1.5;
-    final gravity = 300.0 * u;
+    // سه فشفشه‌ی آبشاری: هر موشک از بالای آیکون به آسمان می‌رود، بالا مثل گل
+    // باز می‌شود و جرقه‌هایش مثل بیدِ مجنون آبشاری فرو می‌ریزند.
+    // تعداد، زمانِ پرتاب، ارتفاع، زاویه، اندازه و رنگِ هر موشک تصادفی است و با
+    // هر بار رسیدن عوض می‌شود (seed از زمانِ رسیدن می‌آید).
+    final nRock = 3 + (rnd(0, 90) * 5).floor().clamp(0, 4); // ۳ تا ۷ موشک
+    final lean = List<double>.generate(nRock, (i) => (rnd(i, 91) - 0.5) * 1.1);
+    final startAt =
+        List<double>.generate(nRock, (i) => rnd(i, 92) * 1.7);
+    const burstLife = 1.9; // عمرِ جرقه‌های گل
+    const drag = 2.6; // کندشدنِ جرقه‌ها هنگام باز شدن
+    final gravity = 150.0 * u;
     final top = c + Offset(0, -r * 0.55);
     final dot = Paint();
     final tail = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    for (var f = 0; f < 3; f++) {
-      final base = Offset(top.dx + lean[f] * r * 1.2, top.dy);
-      for (var i = 0; i < perFountain; i++) {
-        final k = f * perFountain + i;
-        final delay = rnd(k, 1) * 1.1 + f * 0.08; // پرتاب پیوسته در ~۱ ثانیه
-        final tau = el - delay;
-        if (tau <= 0 || tau >= life) continue;
-        final ang = -math.pi / 2 + lean[f] + (rnd(k, 2) - 0.5) * 0.9;
-        final v = (150 + rnd(k, 3) * 120) * u;
-        Offset pos(double t) => Offset(
-            base.dx + math.cos(ang) * v * t,
-            base.dy + math.sin(ang) * v * t + 0.5 * gravity * t * t);
-        final p = pos(tau);
-        final hue = ((k * 47 + rnd(k, 4) * 60) % 360).toDouble();
-        final color = HSLColor.fromAHSL(1.0, hue, 0.9, 0.62).toColor();
-        final a = (1 - tau / life);
+    for (var f = 0; f < nRock; f++) {
+      final riseDur = 0.75 + rnd(f, 93) * 0.3; // مدتِ بالا رفتنِ موشک
+      final nSpark = 26 + (rnd(f, 94) * 18).floor(); // جرقه‌های هر گل
+      final bigK = 0.75 + rnd(f, 95) * 0.6; // اندازه‌ی گل
+      final tf = el - startAt[f];
+      if (tf <= 0) continue;
+      final rise = (150 + rnd(f, 11) * 170) * u; // ارتفاعِ ترکیدن
+      final dirUp = Offset(lean[f], -1.0);
+      final dl = math.sqrt(dirUp.dx * dirUp.dx + dirUp.dy * dirUp.dy);
+      final ux = dirUp.dx / dl, uy = dirUp.dy / dl;
+      final hue0 = (rnd(f, 12) * 360).toDouble();
+      // مسیرِ موشک: شروعِ سریع و کندشدن تا نقطه‌ی ترکیدن
+      Offset rocketAt(double t) {
+        final k = (t / riseDur).clamp(0.0, 1.0).toDouble();
+        final e = 1 - (1 - k) * (1 - k);
+        return Offset(top.dx + ux * rise * e, top.dy + uy * rise * e);
+      }
+
+      final burst = rocketAt(riseDur);
+      if (tf < riseDur) {
+        // موشک + دُمِ نورانیِ بلند + جرقه‌های ریزِ پشتِ سرش
+        final p = rocketAt(tf);
+        final pT = rocketAt(math.max(0.0, tf - 0.22));
+        final rc = HSLColor.fromAHSL(1.0, hue0, 0.35, 0.92).toColor();
+        canvas.drawLine(
+            pT,
+            p,
+            tail
+              ..strokeWidth = 2.2 * u
+              ..color = rc.withValues(alpha: 0.55 * fade));
+        canvas.drawCircle(
+            p, 4.0 * u, dot..color = rc.withValues(alpha: 0.28 * fade));
+        canvas.drawCircle(
+            p, 1.8 * u, dot..color = rc.withValues(alpha: 0.95 * fade));
+        for (var i = 0; i < 5; i++) {
+          final lag = 0.05 + i * 0.045 + rnd(f * 9 + i, 13) * 0.03;
+          if (tf - lag <= 0) continue;
+          final sp = rocketAt(tf - lag) +
+              Offset((rnd(f * 9 + i, 14) - 0.5) * 6 * u,
+                  lag * 40 * u + (rnd(f * 9 + i, 15)) * 4 * u);
+          final aa = (1 - i / 5) * 0.6 * fade;
+          canvas.drawCircle(sp, 1.2 * u,
+              dot..color = const Color(0xFFFFE082).withValues(alpha: aa));
+        }
+        continue;
+      }
+      // ترکیدن: درخششِ لحظه‌ای
+      final tb = tf - riseDur;
+      if (tb < 0.25) {
+        final fl = 1 - tb / 0.25;
+        canvas.drawCircle(
+            burst,
+            (16 + 26 * (1 - fl)) * u,
+            Paint()
+              ..color = Color.fromRGBO(255, 244, 214, 0.35 * fl * fade)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+      }
+      if (tb >= burstLife) continue;
+      // جرقه‌های گل: به همه‌سو باز می‌شوند، با کشش کند می‌شوند و بعد با
+      // جاذبه آبشاری فرو می‌ریزند (دُمِ بلند = حالتِ بید)
+      for (var i = 0; i < nSpark; i++) {
+        final k = f * 64 + i;
+        final ang = (i / nSpark) * math.pi * 2 + (rnd(k, 21) - 0.5) * 0.25;
+        final ring = i.isEven ? 1.0 : 0.62; // دو حلقه: بیرونی و درونی
+        final v = (115 + rnd(k, 22) * 45) * ring * bigK * u;
+        final vx = math.cos(ang) * v, vy = math.sin(ang) * v;
+        final hue = ((hue0 + (i % 3) * 22 + rnd(k, 23) * 30) % 360).toDouble();
+        final life = burstLife * (0.82 + rnd(k, 24) * 0.18);
+        if (tb >= life) continue;
+        Offset pos(double t) {
+          final d = (1 - math.exp(-drag * t)) / drag;
+          return Offset(burst.dx + vx * d,
+              burst.dy + vy * d + 0.5 * gravity * t * t);
+        }
+
+        final p = pos(tb);
+        final a = 1 - tb / life;
         final alpha = (a * a * 0.95 * fade).clamp(0.0, 1.0).toDouble();
-        // دُمِ کوتاه
-        final p2 = pos(math.max(0.0, tau - 0.07));
+        final color = HSLColor.fromAHSL(1.0, hue, 0.9, 0.64).toColor();
+        final p2 = pos(math.max(0.0, tb - 0.28));
         canvas.drawLine(
             p2,
             p,
             tail
-              ..strokeWidth = 1.6 * u
-              ..color = color.withValues(alpha: alpha * 0.55));
-        // سرِ جرقه + درخششِ کم‌رنگ
+              ..strokeWidth = 1.5 * u
+              ..color = color.withValues(alpha: alpha * 0.5));
         canvas.drawCircle(
-            p, 3.2 * u, dot..color = color.withValues(alpha: alpha * 0.22));
+            p, 3.0 * u, dot..color = color.withValues(alpha: alpha * 0.2));
         canvas.drawCircle(
-            p, 1.5 * u, dot..color = color.withValues(alpha: alpha));
+            p, 1.4 * u, dot..color = color.withValues(alpha: alpha));
       }
     }
 
