@@ -275,6 +275,7 @@ class MapPainter extends CustomPainter {
 
   final MapState state;
   final CameraController cam;
+  Size _viewSz = Size.zero;
   final ValueNotifier<double> time;
   final NodeImageCache images;
   final MapBoundsBox boundsBox;
@@ -423,6 +424,7 @@ class MapPainter extends CustomPainter {
   }
 
   void _paintMap(Canvas canvas, Size size) {
+    _viewSz = size; // برای سنجشِ ارتفاعِ فشفشه نسبت به صفحه
     // Maghz: `.node-label` و `.branch-label` در تم روشن stroke:#f4f6fb دارند
     // (نوشته‌ی مشکی ← دورِ سفید)؛ فقط `.feeling-label` (نشانه‌ها) همیشه #0a0c18 است.
     textCache.setOutline(
@@ -1412,22 +1414,31 @@ class MapPainter extends CustomPainter {
     final nRock = 3 + (rnd(0, 90) * 5).floor().clamp(0, 4); // ۳ تا ۷ موشک
     final lean = List<double>.generate(nRock, (i) => (rnd(i, 91) - 0.5) * 1.1);
     final startAt =
-        List<double>.generate(nRock, (i) => rnd(i, 92) * 1.7);
+        List<double>.generate(nRock, (i) => rnd(i, 92) * 1.5);
     const burstLife = 1.9; // عمرِ جرقه‌های گل
     const drag = 2.6; // کندشدنِ جرقه‌ها هنگام باز شدن
-    final gravity = 150.0 * u;
+    // همه‌چیزِ فشفشه با «پیکسلِ صفحه» سنجیده می‌شود نه واحدِ نقشه؛ پس با هر
+    // زومی (۵٪ تا ۲۰۰۰٪) هم اندازه‌ی گل و هم ارتفاعِ پرتاب درست می‌ماند.
+    final zs = cam.scale <= 0 ? 1.0 : cam.scale;
+    final w = 1.0 / zs; // یک پیکسلِ صفحه بر حسبِ واحدِ نقشه
+    final viewH = _viewSz.height > 0 ? _viewSz.height : 700.0;
+    final iconY = cam.y + c.dy * zs; // ارتفاعِ آیکون روی صفحه (پیکسل)
+    // فاصله تا بالای صفحه (آسمان)؛ اگر آیکون نزدیکِ لبه‌ی بالاست، حداقل ۳۵٪
+    // ارتفاعِ صفحه بالا می‌رود (از لبه هم می‌گذرد) و حداکثر یک صفحه.
+    final skyPx = (iconY - 24).clamp(viewH * 0.35, viewH).toDouble();
+    final gravity = 230.0 * w;
     final top = c + Offset(0, -r * 0.55);
     final dot = Paint();
     final tail = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
     for (var f = 0; f < nRock; f++) {
-      final riseDur = 0.75 + rnd(f, 93) * 0.3; // مدتِ بالا رفتنِ موشک
+      final riseDur = 0.9 + rnd(f, 93) * 0.4; // مدتِ بالا رفتنِ موشک
       final nSpark = 26 + (rnd(f, 94) * 18).floor(); // جرقه‌های هر گل
       final bigK = 0.75 + rnd(f, 95) * 0.6; // اندازه‌ی گل
       final tf = el - startAt[f];
       if (tf <= 0) continue;
-      final rise = (150 + rnd(f, 11) * 170) * u; // ارتفاعِ ترکیدن
+      final rise = skyPx * (0.55 + rnd(f, 11) * 0.45) * w; // تا اوجِ آسمان (ماه و ستاره)
       final dirUp = Offset(lean[f], -1.0);
       final dl = math.sqrt(dirUp.dx * dirUp.dx + dirUp.dy * dirUp.dy);
       final ux = dirUp.dx / dl, uy = dirUp.dy / dl;
@@ -1449,20 +1460,20 @@ class MapPainter extends CustomPainter {
             pT,
             p,
             tail
-              ..strokeWidth = 2.2 * u
+              ..strokeWidth = 2.2 * w
               ..color = rc.withValues(alpha: 0.55 * fade));
         canvas.drawCircle(
-            p, 4.0 * u, dot..color = rc.withValues(alpha: 0.28 * fade));
+            p, 4.0 * w, dot..color = rc.withValues(alpha: 0.28 * fade));
         canvas.drawCircle(
-            p, 1.8 * u, dot..color = rc.withValues(alpha: 0.95 * fade));
+            p, 1.8 * w, dot..color = rc.withValues(alpha: 0.95 * fade));
         for (var i = 0; i < 5; i++) {
           final lag = 0.05 + i * 0.045 + rnd(f * 9 + i, 13) * 0.03;
           if (tf - lag <= 0) continue;
           final sp = rocketAt(tf - lag) +
-              Offset((rnd(f * 9 + i, 14) - 0.5) * 6 * u,
-                  lag * 40 * u + (rnd(f * 9 + i, 15)) * 4 * u);
+              Offset((rnd(f * 9 + i, 14) - 0.5) * 6 * w,
+                  lag * 40 * w + (rnd(f * 9 + i, 15)) * 4 * w);
           final aa = (1 - i / 5) * 0.6 * fade;
-          canvas.drawCircle(sp, 1.2 * u,
+          canvas.drawCircle(sp, 1.2 * w,
               dot..color = const Color(0xFFFFE082).withValues(alpha: aa));
         }
         continue;
@@ -1473,7 +1484,7 @@ class MapPainter extends CustomPainter {
         final fl = 1 - tb / 0.25;
         canvas.drawCircle(
             burst,
-            (16 + 26 * (1 - fl)) * u,
+            (16 + 26 * (1 - fl)) * w,
             Paint()
               ..color = Color.fromRGBO(255, 244, 214, 0.35 * fl * fade)
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
@@ -1485,7 +1496,7 @@ class MapPainter extends CustomPainter {
         final k = f * 64 + i;
         final ang = (i / nSpark) * math.pi * 2 + (rnd(k, 21) - 0.5) * 0.25;
         final ring = i.isEven ? 1.0 : 0.62; // دو حلقه: بیرونی و درونی
-        final v = (115 + rnd(k, 22) * 45) * ring * bigK * u;
+        final v = (190 + rnd(k, 22) * 80) * ring * bigK * w;
         final vx = math.cos(ang) * v, vy = math.sin(ang) * v;
         final hue = ((hue0 + (i % 3) * 22 + rnd(k, 23) * 30) % 360).toDouble();
         final life = burstLife * (0.82 + rnd(k, 24) * 0.18);
@@ -1505,12 +1516,12 @@ class MapPainter extends CustomPainter {
             p2,
             p,
             tail
-              ..strokeWidth = 1.5 * u
+              ..strokeWidth = 1.5 * w
               ..color = color.withValues(alpha: alpha * 0.5));
         canvas.drawCircle(
-            p, 3.0 * u, dot..color = color.withValues(alpha: alpha * 0.2));
+            p, 3.0 * w, dot..color = color.withValues(alpha: alpha * 0.2));
         canvas.drawCircle(
-            p, 1.4 * u, dot..color = color.withValues(alpha: alpha));
+            p, 1.4 * w, dot..color = color.withValues(alpha: alpha));
       }
     }
 
