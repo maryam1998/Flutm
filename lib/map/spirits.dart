@@ -49,6 +49,7 @@ class _Spot {
   _Spot(this.off, this.kind, this.size, this.spring, this.dist, this.key);
   final Offset off;
   final int kind;
+  final bool spring;
   final double size, dist, key;
   int rank = 0;
 }
