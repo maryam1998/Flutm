@@ -19,8 +19,13 @@ import 'wind.dart' show windSway;
 import 'walk_marks.dart';
 
 /// جاده‌ی آسفالتِ تنه‌ی هدف (من ← هدف) روی نقشه‌ی دوبعدی کشیده شود؟
-/// false = نقشه شلوغ نمی‌شود؛ شاخه‌ها با رنگِ خودشان کشیده می‌شوند.
+/// false = بینِ «من» و هدف آسفالت نیست (نقشه شلوغ نمی‌شود). جاده، ماشین، چراغ،
+/// پل و تونل به‌جایش روی چند «جاده‌ی آبادی» در جاهای تصادفیِ نقشه می‌آیند.
 const bool kShowGoalAsphalt = false;
+
+/// بیشینه‌ی جاده‌های آبادی (کم، تا نقشه شلوغ نشود) و تعداد تمرینی که هر کدام را
+/// شروع می‌کند؛ بعد از شروع با هر تمرین کمی بلندتر می‌شود
+const List<int> kTownRoadStart = [3, 10, 20, 32];
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  دنیای در حال رشد 🌱🏡🚗
@@ -326,7 +331,9 @@ class _RoadPoly {
 }
 
 class _Fr {
-  _Fr(this.pl, this.road, this.gm, this.rl, this.paved, this.gi, this.end);
+  _Fr(this.pl, this.road, this.gm, this.rl, this.paved, this.gi, this.end,
+      {this.town = false});
+  final bool town; // جاده‌ی آبادی (آسفالت دارد)؛ تنه‌ی هدف آسفالت ندارد
   final _GPlan pl;
   final _RoadPoly road;
   final double gm, rl, paved;
@@ -637,6 +644,13 @@ Paint _stroke(Color c, double w, {StrokeCap cap = StrokeCap.round}) => _p
   ..strokeJoin = StrokeJoin.round
   ..color = c;
 
+class _Town {
+  _Town(this.k, this.pl, this.road);
+  final int k;
+  final _GPlan pl;
+  final _RoadPoly road;
+}
+
 class WorldLayer {
   /// مستطیلِ دیدِ فعلی به مختصاتِ «دنیا» (برای حذفِ چیزهای بیرون از صفحه)
   static Rect view = Rect.zero;
@@ -647,6 +661,87 @@ class WorldLayer {
   static double _minutes = 0;
   static Map<String, double> _goalMin = {};
   static int _minMs = 0;
+
+  // ── جاده‌های آبادی: چند جاده‌ی آسفالتِ تصادفی دور از مسیرِ هدف‌ها ──
+  static List<_Town> _towns = const [];
+  static String _townKey = '';
+
+  /// جاده‌هایی که همین فریم کشیده شدند: (جاده، طولِ آسفالت) برای دوری درخت‌ها
+  static final List<(_RoadPoly, double)> _townDrawn = [];
+
+  /// پل/تونلِ جاده‌های آبادی در همین فریم: (جایگاه، زاویه، ۰ = پل / ۱ = تونل)
+  static final List<(Offset, double, int)> townSpots = [];
+
+  /// آیا نقطه‌ی [p] روی (یا خیلی نزدیکِ) یک جاده‌ی آبادی است؟
+  static bool townRoadNear(Offset p, double r) {
+    for (final t in _townDrawn) {
+      if (!t.$1.bounds.inflate(r).contains(p)) continue;
+      final q = t.$1.project(p);
+      if (q.dist < r && q.d > -r && q.d < t.$2 + r) return true;
+    }
+    return false;
+  }
+
+  static List<_Town> _buildTowns(MapState s, Offset me, int seed) {
+    final key = '$seed|${me.dx.round()}|${me.dy.round()}|' +
+        [for (final g in s.goals) '${g.x.round()},${g.y.round()}'].join(';');
+    if (key == _townKey) return _towns;
+    _townKey = key;
+    final trunks = <List<Offset>>[];
+    for (final g in s.goals) {
+      final cp = geo.trunkControlPoints(g, s.me);
+      trunks.add([for (var i = 0; i <= 14; i++) cp.at(i / 14)]);
+      trunks.last.add(Offset(g.x, g.y));
+    }
+    final out = <_Town>[];
+    for (var k = 0; k < kTownRoadStart.length; k++) {
+      final rnd = seeded('town-$seed-$k');
+      double R() => rnd();
+      final gp = _genGoalPlan('town$k', seed);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        final ang = R() * math.pi * 2;
+        final dist = 650 + R() * 950;
+        final c = me + Offset(math.cos(ang) * dist, math.sin(ang) * dist * 0.82);
+        final da = R() * math.pi;
+        final len = 380 + R() * 320;
+        final dir = Offset(math.cos(da), math.sin(da));
+        final nrm = Offset(-dir.dy, dir.dx);
+        final p0 = c - dir * (len / 2);
+        final p3 = c + dir * (len / 2);
+        final p1 = p0 + dir * (len / 3) + nrm * ((R() - 0.5) * len * 0.5);
+        final p2 = p3 - dir * (len / 3) + nrm * ((R() - 0.5) * len * 0.5);
+        final road = _RoadPoly.build(geo.Cubic(p0, p1, p2, p3), 0, gp);
+        if (road == null) continue;
+        var ok = true;
+        final samples = <Offset>[
+          for (var d = 0.0; d <= road.length; d += 55) road.pos(d),
+          road.pos(road.length),
+        ];
+        for (final q in samples) {
+          if ((q - me).distance < 520) ok = false;
+          for (final tr in trunks) {
+            for (final w in tr) {
+              if ((q - w).distance < 230) {
+                ok = false;
+                break;
+              }
+            }
+            if (!ok) break;
+          }
+          if (!ok) break;
+          for (final o in out) {
+            if (o.road.project(q).dist < 260) ok = false;
+          }
+          if (!ok) break;
+        }
+        if (!ok) continue;
+        out.add(_Town(k, gp, road));
+        break;
+      }
+    }
+    _towns = out;
+    return out;
+  }
 
   /// کلِ دقیقه‌های کارِ کاربر روی همه‌ی هدف‌ها و حلقه‌ها (هر ۳۰۰ میلی‌ثانیه تازه می‌شود)
   static double totalMinutes(MapState s) {
@@ -810,6 +905,30 @@ class WorldLayer {
       frs.add(_Fr(gp, road, gm, rl, paved, gi, Offset(g.x, g.y)));
     }
 
+    // ── جاده‌های آبادی: بعد از هر چند تمرین/هدفِ ثبت‌شده یکی شروع می‌شود و
+    // با هر تمرین کمی بلندتر می‌شود؛ همراهش سبزی، خانه، ماشین، چراغ، پل و تونل ──
+    final life = (s.extra['gratLife'] as num?)?.toInt() ?? 0;
+    _townDrawn.clear();
+    townSpots.clear();
+    if (life > 0) {
+      final townH = 25 + 290 * (life / 45.0).clamp(0.0, 1.0);
+      for (final tw in _buildTowns(s, me, seed)) {
+        final frac = ((life - kTownRoadStart[tw.k]) / 8.0).clamp(0.0, 1.0);
+        final len = tw.road.length * frac;
+        if (len < 40) continue;
+        if (!vv.overlaps(tw.road.bounds.inflate(560))) continue;
+        frs.add(_Fr(tw.pl, tw.road, _hr(townH), len, len, 100 + tw.k,
+            tw.road.pos(len),
+            town: true));
+        _townDrawn.add((tw.road, len));
+        if (len >= 420) {
+          final d = len * 0.5;
+          final a = tw.road.ang(d);
+          townSpots.add((tw.road.pos(d), a, tw.k % 2));
+        }
+      }
+    }
+
     // ── زمینِ خشک ──
     canvas.drawRect(
         vv,
@@ -875,7 +994,8 @@ class WorldLayer {
     }
 
     // ── جاده‌ها (خاکی ← آسفالت) و ماشین‌ها ──
-    for (final f in kShowGoalAsphalt ? frs : const <_Fr>[]) {
+    for (final f in frs) {
+      if (!f.town && !kShowGoalAsphalt) continue;
       final road = f.road;
       _path.reset();
       road.trace(_path, f.paved);
@@ -937,7 +1057,7 @@ class WorldLayer {
         if (e.k == 5 || e.k == 12) continue;
         if (f.gm < e.at) continue;
         if (e.k == 10) {
-          if (!kShowGoalAsphalt) continue; // چراغِ کنارِ جاده بدونِ جاده نمی‌آید
+          if (!f.town && !kShowGoalAsphalt) continue; // چراغ فقط کنارِ جاده‌ی آبادی
           if (e.sd > f.paved - 6) continue;
         } else if (e.sd > f.rl - 6) {
           continue;

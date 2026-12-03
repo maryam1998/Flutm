@@ -440,6 +440,20 @@ class MapPainter extends CustomPainter {
           _t,
           isDark);
     }
+    // پل و تونلِ جاده‌های آبادی
+    if (state.extra['worldOff'] != true && cam.scale >= 0.12) {
+      for (final sp in WorldLayer.townSpots) {
+        canvas.save();
+        canvas.translate(sp.$1.dx, sp.$1.dy);
+        canvas.rotate(sp.$2);
+        if (sp.$3 == 0) {
+          _drawBridge(canvas);
+        } else {
+          _drawTunnel(canvas);
+        }
+        canvas.restore();
+      }
+    }
     final tc = _textColor;
 
     // حالت «فقط امروز»: هدفِ قدم بعدی پررنگ، بقیه کم‌رنگ (هر گروه یک لایه)

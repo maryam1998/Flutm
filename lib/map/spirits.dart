@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/map_models.dart';
 import 'hit_registry.dart';
+import 'world_painter.dart' show WorldLayer;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  موجِ شکرگزاری + زنده‌شدنِ زمین + هیولاهای دوست‌داشتنیِ ذهن
@@ -243,6 +244,7 @@ class MapSpirits {
       for (final sp in _spots(me)) {
         final p = me + sp.off;
         if (!cull.contains(p)) continue;
+        if (WorldLayer.townRoadNear(p, 36)) continue; // روی آسفالت درخت نمی‌روید
         final alive = sp.rank < life;
         var g = 0.0;
         if (alive) {
