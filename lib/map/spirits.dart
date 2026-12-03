@@ -167,7 +167,7 @@ class MapSpirits {
   // ───── استخرِ جایگاه‌ها: درخت و بوته‌ی خشکیده‌ی پراکنده در کلِ بیابان ─────
   // شبکه‌ی جابه‌جاشده (jittered grid) = پراکنده و طبیعی، نه خوشه‌ای. هر جایگاه
   // یک نوعِ ثابت دارد؛ ترتیبِ بیدارشدن تصادفی ولی نزدیک‌تر به «من» محتمل‌تر است.
-  static const double _cell = 170, _inner = 190, _outer = 2100;
+  static const double _cell = 170, _inner = 190, _outer = 1500;
   static List<_Spot>? _pool;
   static List<double> _rankDist = const [];
   static double _poolX = double.nan, _poolY = double.nan;
@@ -176,7 +176,7 @@ class MapSpirits {
     final c = _pool;
     if (c != null && _poolX == me.dx && _poolY == me.dy) return c;
     final out = <_Spot>[];
-    const n = 13;
+    const n = 9;
     for (var iy = -n; iy <= n; iy++) {
       for (var ix = -n; ix <= n; ix++) {
         final sd = ix * 131 + iy * 7919;
@@ -199,7 +199,7 @@ class MapSpirits {
                             ? 4 // کاکتوس
                             : 5; // بوته‌ی خار
         out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, _h(sd, 5) < 0.07, d,
-            d * (0.55 + 0.9 * _h(sd, 7))));
+            d * (0.4 + 1.2 * _h(sd, 7))));
       }
     }
     final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
@@ -242,7 +242,10 @@ class MapSpirits {
     final tiny = z < 0.07;
     if (!tiny) {
       final cull = view.inflate(90);
+      // بیابان خالی شروع می‌شود: فقط چند درختِ خشکِ منتظر (کم‌کم بیشتر) + سبزها
+      final dryN = 6 + math.min(life, 24) ~/ 2;
       for (final sp in _spots(me)) {
+        if (sp.rank >= life + dryN) continue;
         final p = me + sp.off;
         if (!cull.contains(p)) continue;
         if (WorldLayer.townRoadNear(p, 36)) continue; // روی آسفالت درخت نمی‌روید

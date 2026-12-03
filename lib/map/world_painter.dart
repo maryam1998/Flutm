@@ -942,6 +942,7 @@ class WorldLayer {
     final meR = 70 + 170 * _ease(tot / _hr(500));
     if (meK > 0.02) gc.addAll([me.dx, me.dy, meR * 0.8]);
     for (final f in frs) {
+      if (f.town) continue; // جاده‌ی آبادی سبزی دورِ خود نمی‌سازد
       final rg = 90 + 280 * _ease(f.gm / _hr(120));
       for (var d = 0.0; d < f.rl; d += 80) {
         final q = f.road.pos(d);
@@ -953,6 +954,7 @@ class WorldLayer {
     // ── سبزیِ آهسته: دورِ «من» و دورِ جاده‌ها ──
     _blob(canvas, vv, me, meR * (0.45 + 0.55 * meK), meK, false, isDark);
     for (final f in frs) {
+      if (f.town) continue;
       for (final b in f.pl.blobs) {
         if (b.sd > f.rl + 20) continue;
         final k = _ease((f.gm - b.at) / _hr(b.deep ? 100 : 60));
@@ -970,6 +972,7 @@ class WorldLayer {
 
     // ── برکه‌ها، مزرعه‌ها، رنگین‌کمان (زیرِ همه) ──
     for (final f in frs) {
+      if (f.town) continue;
       for (final e in f.pl.els) {
         if (e.k != 5 && e.k != 12) continue;
         if (e.sd > f.rl - 6 || f.gm < e.at) continue;
@@ -1055,6 +1058,7 @@ class WorldLayer {
     for (final f in frs) {
       for (final e in f.pl.els) {
         if (e.k == 5 || e.k == 12) continue;
+        if (f.town && e.k != 10) continue; // فقط چراغ کنارِ جاده‌ی آبادی
         if (f.gm < e.at) continue;
         if (e.k == 10) {
           if (!f.town && !kShowGoalAsphalt) continue; // چراغ فقط کنارِ جاده‌ی آبادی
