@@ -2209,7 +2209,7 @@ class MapPainter extends CustomPainter {
       }
       _goalTrophy(canvas, h, col);
       // پل چوبی / تونلِ کوچک روی جاده‌های طولانی (آدمک از زیرش رد می‌شود)
-      _roadAdventure(canvas, h);
+      if (kShowGoalAsphalt) _roadAdventure(canvas, h);
     }
 
     // شاخه‌های هدف کنارِ جاده شروع می‌شوند (نه روی آن): نقاطِ دو سمتِ جاده

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import '../services/app_prefs.dart';
+import '../map/spirits.dart';
 
 import '../models/abundance_models.dart';
 import '../utils/money_format.dart' show gMoneyUnit;
@@ -374,6 +375,7 @@ class AbundanceStore extends ChangeNotifier {
       total: cartTotal,
     );
     history.add(record);
+    MapSpirits.onPractice(); // یک درخت/بوته‌ی خشکیده‌ی نقشه سبز می‌شود
     cart.clear();
     notifyListeners();
     _persist();

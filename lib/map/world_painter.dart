@@ -18,6 +18,10 @@ import 'sky_weather.dart' show paintNaturalCloud;
 import 'wind.dart' show windSway;
 import 'walk_marks.dart';
 
+/// جاده‌ی آسفالتِ تنه‌ی هدف (من ← هدف) روی نقشه‌ی دوبعدی کشیده شود؟
+/// false = نقشه شلوغ نمی‌شود؛ شاخه‌ها با رنگِ خودشان کشیده می‌شوند.
+const bool kShowGoalAsphalt = false;
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  دنیای در حال رشد 🌱🏡🚗
 //  بیابانِ خشک و خالی؛ با ساعت‌های کاری که کاربر روی هر هدف می‌گذارد (ماه‌ها و
@@ -871,7 +875,7 @@ class WorldLayer {
     }
 
     // ── جاده‌ها (خاکی ← آسفالت) و ماشین‌ها ──
-    for (final f in frs) {
+    for (final f in kShowGoalAsphalt ? frs : const <_Fr>[]) {
       final road = f.road;
       _path.reset();
       road.trace(_path, f.paved);
@@ -933,6 +937,7 @@ class WorldLayer {
         if (e.k == 5 || e.k == 12) continue;
         if (f.gm < e.at) continue;
         if (e.k == 10) {
+          if (!kShowGoalAsphalt) continue; // چراغِ کنارِ جاده بدونِ جاده نمی‌آید
           if (e.sd > f.paved - 6) continue;
         } else if (e.sd > f.rl - 6) {
           continue;

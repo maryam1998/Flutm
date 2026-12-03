@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import '../services/app_prefs.dart';
+import '../map/spirits.dart';
 import '../services/media_blob.dart';
 import '../services/persist_engine.dart';
 
@@ -571,6 +572,7 @@ Future<void> _persist() async {
     if (v.readDays.contains(k)) return;
     v.readDays.add(k);
     v.readTimes[k] = DateTime.now().millisecondsSinceEpoch;
+    MapSpirits.onPractice(); // یک درخت/بوته‌ی خشکیده‌ی نقشه سبز می‌شود
     // «امروز خوندم» خودکار یک رشته در مسیر عصبیِ تمرین می‌سازد (روزی یکی)؛
     // اگر بعداً حس ثبت شود، همین رشته رنگ حس می‌گیرد
     final nk = NeuralContainer.todayKey();

@@ -157,6 +157,7 @@ class MapStore extends ChangeNotifier {
       extra: <String, dynamic>{},
     );
     state.goals.add(g);
+    MapSpirits.onPractice(); // ثبتِ هدف هم یک درخت را سبز می‌کند
     changedNow();
     return g;
   }
