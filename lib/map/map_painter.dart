@@ -65,6 +65,14 @@ final Map<String, double> _plantMinSeen = {};
 final Map<String, bool> _reachSeen = {};
 final Map<String, double> _reachAt = {};
 
+/// لحظه‌ی رسیدنِ پاهای انیمیشنی به آیکونِ هدف (کلید: id هدف) ← زمانِ نقشه.
+/// برای افکتِ جشنِ آرامِ «قدم‌ها نتیجه می‌دهند» (فقط در حافظه).
+final Map<String, double> _arriveAt = {};
+
+/// مکثِ پاها روی آیکونِ هدف و مدتِ کلِ جشن (ثانیه)
+const double _kArriveHold = 5.0;
+const double _kCelebrateDur = 3.6;
+
 /// کلیدِ روزهای انجام‌شده‌ی یک شاخه (تیک، متن، زمان یا ثبتِ ساعت)؛ قدیمی ← تازه
 List<String> actionDoneDays(ActionNode a) {
   final keys = <String>{...a.logs.keys, ...a.time.keys, ...a.entries.keys};
@@ -167,6 +175,8 @@ class _WalkerRt {
   double? frozenT; // موقعیتِ لحظه‌ی توقف (یا جایی که کاربر کشید)
   bool frozenRet = false;
   double? seenManual; // آخرین walkerPos/footPos دیده‌شده؛ برای تشخیص کشیدنِ دستی
+  double holdLeft = 0; // ثانیه‌های باقی‌مانده از مکثِ «رسیدن به هدف»
+  bool passed = false; // در همین رفتِ جاری جشن اجرا شده؟ (با برگشت دوباره فعال می‌شود)
 }
 
 final Map<String, _WalkerRt> _walkerRt = {};
@@ -1351,6 +1361,114 @@ class MapPainter extends CustomPainter {
     } else {
       _reachSeen[g.id] = false;
       _reachAt.remove(g.id);
+    }
+
+    // رسیدنِ پاها به آیکونِ هدف: فشفشه‌ی آبشاری + نورافشانیِ آرام
+    final ar = _arriveAt[g.id];
+    if (ar != null) {
+      final el = _t - ar;
+      if (el < 0 || el > _kCelebrateDur) {
+        _arriveAt.remove(g.id);
+      } else {
+        _arriveCelebration(canvas, c, math.max(r, r0), el, g.id);
+      }
+    }
+  }
+
+  /// جشنِ آرامِ رسیدن به هدف: سه فواره‌ی رنگیِ آبشاری که از بالای آیکون بالا
+  /// می‌روند و مثل نورافشانی فرو می‌ریزند + چند ستاره‌ی چشمک‌زن. بدون صدا و لرزش؛
+  /// کوتاه و ملایم تا هر بار که قدم‌ها به هدف می‌رسند، حسِ «نتیجه می‌دهد» بدهد.
+  void _arriveCelebration(
+      Canvas canvas, Offset c, double r, double el, String id) {
+    var seed = 17;
+    for (final u in id.codeUnits) {
+      seed = (seed * 31 + u) & 0x7fffffff;
+    }
+    double rnd(int i, int k) {
+      final h = ((i * 73856093) ^ (k * 19349663) ^ seed) & 0x7fffffff;
+      return (h % 10007) / 10007.0;
+    }
+
+    final u = (r / 22).clamp(0.8, 2.2).toDouble(); // مقیاس با اندازه‌ی آیکون
+    final fade = el > _kCelebrateDur - 0.8
+        ? ((_kCelebrateDur - el) / 0.8).clamp(0.0, 1.0).toDouble()
+        : 1.0;
+
+    // هاله‌ی نرمِ طلاییِ پشتِ آیکون (یک تپشِ آرام)
+    final glowK = math.sin((el / _kCelebrateDur).clamp(0.0, 1.0) * math.pi);
+    canvas.drawCircle(
+        c,
+        r * (1.5 + 0.5 * glowK),
+        Paint()
+          ..color = const Color(0xFFFFD54F)
+              .withValues(alpha: 0.20 * glowK * fade)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));
+
+    // سه فواره: وسط و دو طرف (کمی به بیرون مایل)
+    const lean = [0.0, -0.38, 0.38];
+    const perFountain = 16;
+    const life = 1.5;
+    final gravity = 300.0 * u;
+    final top = c + Offset(0, -r * 0.55);
+    final dot = Paint();
+    final tail = Paint()
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (var f = 0; f < 3; f++) {
+      final base = Offset(top.dx + lean[f] * r * 1.2, top.dy);
+      for (var i = 0; i < perFountain; i++) {
+        final k = f * perFountain + i;
+        final delay = rnd(k, 1) * 1.1 + f * 0.08; // پرتاب پیوسته در ~۱ ثانیه
+        final tau = el - delay;
+        if (tau <= 0 || tau >= life) continue;
+        final ang = -math.pi / 2 + lean[f] + (rnd(k, 2) - 0.5) * 0.9;
+        final v = (150 + rnd(k, 3) * 120) * u;
+        Offset pos(double t) => Offset(
+            base.dx + math.cos(ang) * v * t,
+            base.dy + math.sin(ang) * v * t + 0.5 * gravity * t * t);
+        final p = pos(tau);
+        final hue = ((k * 47 + rnd(k, 4) * 60) % 360).toDouble();
+        final color = HSLColor.fromAHSL(1.0, hue, 0.9, 0.62).toColor();
+        final a = (1 - tau / life);
+        final alpha = (a * a * 0.95 * fade).clamp(0.0, 1.0).toDouble();
+        // دُمِ کوتاه
+        final p2 = pos(math.max(0.0, tau - 0.07));
+        canvas.drawLine(
+            p2,
+            p,
+            tail
+              ..strokeWidth = 1.6 * u
+              ..color = color.withValues(alpha: alpha * 0.55));
+        // سرِ جرقه + درخششِ کم‌رنگ
+        canvas.drawCircle(
+            p, 3.2 * u, dot..color = color.withValues(alpha: alpha * 0.22));
+        canvas.drawCircle(
+            p, 1.5 * u, dot..color = color.withValues(alpha: alpha));
+      }
+    }
+
+    // نورافشانی: چند ستاره‌ی چهارپرِ چشمک‌زن دورِ آیکون
+    for (var i = 0; i < 9; i++) {
+      final start = rnd(i, 5) * 1.4;
+      final tl = el - start;
+      if (tl <= 0 || tl > 1.2) continue;
+      final ang = rnd(i, 6) * math.pi * 2;
+      final dist = r * (1.35 + rnd(i, 7) * 0.9);
+      final sp = c + Offset(math.cos(ang) * dist, math.sin(ang) * dist * 0.85);
+      final tw = math.sin(tl / 1.2 * math.pi); // ۰ → ۱ → ۰
+      final sz = (3.5 + rnd(i, 8) * 3.5) * u * tw;
+      final color = HSLColor.fromAHSL(
+              1.0, ((i * 71 + rnd(i, 9) * 50) % 360).toDouble(), 0.85, 0.72)
+          .toColor()
+          .withValues(alpha: (0.9 * tw * fade).clamp(0.0, 1.0).toDouble());
+      final star = Path()
+        ..moveTo(sp.dx, sp.dy - sz)
+        ..quadraticBezierTo(sp.dx, sp.dy, sp.dx + sz, sp.dy)
+        ..quadraticBezierTo(sp.dx, sp.dy, sp.dx, sp.dy + sz)
+        ..quadraticBezierTo(sp.dx, sp.dy, sp.dx - sz, sp.dy)
+        ..quadraticBezierTo(sp.dx, sp.dy, sp.dx, sp.dy - sz)
+        ..close();
+      canvas.drawPath(star, Paint()..color = color);
     }
   }
 
@@ -3533,6 +3651,8 @@ class MapPainter extends CustomPainter {
     final range = tMax - tMin;
     final tt = _t + timeOffset;
     final mine = <Offset>[];
+    // جشنِ رسیدن فقط برای قدم‌زنِ خودِ هدف (نه شاخه‌ها)؛ با extra['celebrate']=false خاموش می‌شود
+    final celebrate = hitType == 'walker' && voiceExtra?['celebrate'] != false;
 
     // ─── موقعیت بدنه + جهت (رفت / برگشت) ───
     // موقعیت به‌صورت تجمعی نگه داشته می‌شود (نه از ساعت سراسری) تا بعد از
@@ -3569,10 +3689,30 @@ class MapPainter extends CustomPainter {
           cyc = (tt * speed) % cycleLen;
         }
         st.frozenT = null;
+        st.holdLeft = 0;
+        st.passed = false;
       } else {
         var dt = tt - st.lastTt;
         if (dt < 0 || dt > 1.0) dt = 0;
-        cyc = (st.cyc! * cycleLen + dt * speed) % cycleLen;
+        // مکثِ کوتاه روی آیکونِ هدف: پاها می‌ایستند تا جشن دیده شود
+        if (st.holdLeft > 0) {
+          st.holdLeft = math.max(0.0, st.holdLeft - dt);
+          dt = 0;
+        }
+        final prevCyc = st.cyc! * cycleLen;
+        var nextCyc = prevCyc + dt * speed;
+        final onForward = prevCyc < totalSteps;
+        if (!onForward) st.passed = false; // در برگشت دوباره آماده می‌شود
+        if (celebrate &&
+            onForward &&
+            !st.passed &&
+            nextCyc >= totalSteps - 1e-3) {
+          nextCyc = totalSteps - 1e-3; // هنوز رو به هدف
+          st.holdLeft = _kArriveHold;
+          st.passed = true;
+          _arriveAt[hostId] = _t;
+        }
+        cyc = nextCyc % cycleLen;
       }
       st.cyc = cyc / cycleLen;
       st.lastTt = tt;
@@ -3678,7 +3818,7 @@ class MapPainter extends CustomPainter {
 
     final bobFreq = speed * 2;
     final bobPhase = (tt * bobFreq * math.pi * 2) % (math.pi * 2);
-    final bob = playing ? math.sin(bobPhase) * 1.5 : 0.0;
+    final bob = (playing && st.holdLeft <= 0) ? math.sin(bobPhase) * 1.5 : 0.0;
 
     // اندازه‌ی سر: با عکس بزرگ و واضح، بدون عکس کوچک‌تر
     final hasPhoto = photo != null && photo.isNotEmpty;
