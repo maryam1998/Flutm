@@ -23,6 +23,10 @@ import 'walk_marks.dart';
 /// پل و تونل به‌جایش روی چند «جاده‌ی آبادی» در جاهای تصادفیِ نقشه می‌آیند.
 const bool kShowGoalAsphalt = false;
 
+/// جاده‌های آسفالتِ آبادی (جاده‌ی تصادفیِ وسطِ بیابان) کشیده شوند؟ false = حذف
+/// (جاده، ماشین، چراغ، پل و تونل دیگر ساخته نمی‌شوند).
+const bool kShowTownRoads = false;
+
 /// بیشینه‌ی جاده‌های آبادی (کم، تا نقشه شلوغ نشود) و تعداد تمرینی که هر کدام را
 /// شروع می‌کند؛ بعد از شروع با هر تمرین کمی بلندتر می‌شود
 const List<int> kTownRoadStart = [3, 10, 20, 32];
@@ -910,7 +914,7 @@ class WorldLayer {
     final life = (s.extra['gratLife'] as num?)?.toInt() ?? 0;
     _townDrawn.clear();
     townSpots.clear();
-    if (life > 0) {
+    if (kShowTownRoads && life > 0) {
       final townH = 25 + 290 * (life / 45.0).clamp(0.0, 1.0);
       for (final tw in _buildTowns(s, me, seed)) {
         final frac = ((life - kTownRoadStart[tw.k]) / 8.0).clamp(0.0, 1.0);

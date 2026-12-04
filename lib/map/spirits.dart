@@ -68,6 +68,7 @@ class MapSpirits {
   static const double _rippleSpeed = 240;
 
   static final List<_Ripple> _ripples = [];
+  static final List<_Ripple> _aRipples = []; // موجِ طلاییِ کارهای انجام‌شده
 
   /// از سازنده‌ی MapStore صدا زده می‌شود
   static void bind(MapState Function() state, VoidCallback changed,
@@ -92,6 +93,36 @@ class MapSpirits {
   /// خشکیده‌ی تصادفی در اطرافِ «من» سبز می‌شود
   static void onPractice() {
     if (!_awaken()) return;
+    _changed?.call();
+  }
+
+  /// یک کار انجام شد (تیکِ روز، ثبتِ زمان/تایمر، یا «کاملاً تمام شد»): حتی اگر
+  /// کار هنوز تمام نشده باشد، یک درخت/کاکتوس/بوته‌ی خشکیده‌ی نقشه (با موجِ
+  /// طلایی) سبز و شکوفا می‌شود؛ دیگر لازم نیست منتظرِ تمام‌شدنِ کار بمانی.
+  /// [key] برای جلوگیری از تکرار (مثلاً تیک زدن/برداشتنِ پشت‌سرهم) است.
+  static void onAction({String? key}) {
+    final get = _state;
+    if (get == null) return;
+    final s = get();
+    if (key != null) {
+      final seen = (s.extra['actLifeKeys'] is List)
+          ? List<String>.from(
+              (s.extra['actLifeKeys'] as List).map((e) => e.toString()))
+          : <String>[];
+      if (seen.contains(key)) return;
+      seen.add(key);
+      if (seen.length > 400) seen.removeRange(0, seen.length - 400);
+      s.extra['actLifeKeys'] = seen;
+    }
+    final n = (s.extra['actLife'] as num?)?.toInt() ?? 0;
+    final now = _nowMs();
+    s.extra['actLife'] = n + 1;
+    s.extra['actLifeAt'] = now;
+    final me = Offset(s.me.x, s.me.y);
+    final spots = _aSpots(me);
+    final dist = spots.isEmpty ? 0.0 : _aRankDist[math.min(n, spots.length - 1)];
+    _aRipples.add(_Ripple(now, dist + 170));
+    if (_aRipples.length > 4) _aRipples.removeAt(0);
     _changed?.call();
   }
 
@@ -214,6 +245,67 @@ class MapSpirits {
     return out;
   }
 
+  // ───── استخرِ جایگاه‌های «کارهای انجام‌شده»: عناصرِ متفاوت (درخت، کاکتوس،
+  // بوته‌ی خار و بوته‌ی گل/غنچه)؛ جایگاه‌ها از استخرِ شکرگزاری جدا هستند ─────
+  static List<_Spot>? _aPool;
+  static List<double> _aRankDist = const [];
+  static double _aPoolX = double.nan, _aPoolY = double.nan;
+
+  static List<_Spot> _aSpots(Offset me) {
+    final c = _aPool;
+    if (c != null && _aPoolX == me.dx && _aPoolY == me.dy) return c;
+    final grat = _spots(me);
+    final out = <_Spot>[];
+    const n = 9;
+    for (var iy = -n; iy <= n; iy++) {
+      for (var ix = -n; ix <= n; ix++) {
+        final sd = ix * 173 + iy * 6151 + 977;
+        if (_h(sd, 1) > 0.64) continue;
+        final ox = (ix + 0.5 + (_h(sd, 2) - 0.5) * 0.9) * _cell + _cell * 0.37;
+        final oy = (iy + 0.5 + (_h(sd, 3) - 0.5) * 0.9) * _cell * 0.82 +
+            _cell * 0.3;
+        final off = Offset(ox, oy);
+        final d = off.distance;
+        if (d < _inner || d > _outer) continue;
+        // با درخت‌های استخرِ شکرگزاری روی هم نیفتد
+        var clash = false;
+        for (final o in grat) {
+          if ((o.off - off).distance < 70) {
+            clash = true;
+            break;
+          }
+        }
+        if (clash) continue;
+        final r = _h(sd, 4);
+        final kind = r < 0.22
+            ? 1 // چنار/بلوط
+            : r < 0.36
+                ? 0 // کاج/سرو
+                : r < 0.46
+                    ? 2 // نخل
+                    : r < 0.58
+                        ? 3 // بادام/شکوفه
+                        : r < 0.76
+                            ? 4 // کاکتوس (گل می‌دهد)
+                            : r < 0.86
+                                ? 5 // بوته‌ی خار
+                                : 6; // بوته‌ی گل: غنچه ← گل
+        out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, d,
+            d * (0.4 + 1.2 * _h(sd, 7))));
+      }
+    }
+    final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
+    _aRankDist = [for (final sp in byKey) sp.dist];
+    for (var i = 0; i < byKey.length; i++) {
+      byKey[i].rank = i;
+    }
+    out.sort((a, b) => a.off.dy.compareTo(b.off.dy));
+    _aPool = out;
+    _aPoolX = me.dx;
+    _aPoolY = me.dy;
+    return out;
+  }
+
   static double _h(int i, int k) {
     final v = math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
     return v - v.floorToDouble();
@@ -237,6 +329,8 @@ class MapSpirits {
     final z = zoom <= 0 ? 1.0 : zoom;
 
     _ripples.removeWhere((r) => (now - r.startMs) / 1000.0 * _rippleSpeed > r.reach + 80);
+    _aRipples.removeWhere(
+        (r) => (now - r.startMs) / 1000.0 * _rippleSpeed > r.reach + 80);
 
     // سایه‌ی ریز هم نباشد وقتی خیلی زوم‌اوت است
     final tiny = z < 0.07;
@@ -273,6 +367,69 @@ class MapSpirits {
           _spring(canvas, p, sz, g, t, dark, sp.rank);
         } else {
           _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
+        }
+      }
+
+      // کارهای انجام‌شده: درخت/کاکتوس/بوته‌ی خشکیده‌ی دیگر که با هر کار سبز می‌شود
+      final aLife = (s.extra['actLife'] as num?)?.toInt() ?? 0;
+      final aLifeAt = (s.extra['actLifeAt'] as num?)?.toInt() ?? 0;
+      final aDry = 4 + math.min(aLife, 20) ~/ 2;
+      for (final sp in _aSpots(me)) {
+        if (sp.rank >= aLife + aDry) continue;
+        final p = me + sp.off;
+        if (!cull.contains(p)) continue;
+        final alive = sp.rank < aLife;
+        var g = 0.0;
+        if (alive) {
+          if (sp.rank == aLife - 1 && aLifeAt > 0) {
+            final wake = aLifeAt + ((sp.dist / _rippleSpeed) * 1000).round();
+            g = _smooth((now - wake) / 2400.0);
+          } else {
+            g = 1.0;
+          }
+        }
+        var pulse = 1.0;
+        if (alive && g >= 1.0) {
+          for (final r in _aRipples) {
+            final rr = (now - r.startMs) / 1000.0 * _rippleSpeed;
+            final d = (rr - sp.dist).abs();
+            if (d < 70) pulse += 0.10 * (1 - d / 70);
+          }
+        }
+        final sz = sp.size * pulse;
+        if (sp.kind == 6) {
+          _flowers(canvas, p, sz, g, t, dark, sp.rank);
+        } else {
+          _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
+        }
+      }
+    }
+
+    // موجِ طلاییِ کارهای انجام‌شده
+    {
+      final k2 = (1.0 / z).clamp(0.8, 5.0).toDouble();
+      final gold = dark ? const Color(0xFFFFD98A) : const Color(0xFFD99A1E);
+      for (final r in _aRipples) {
+        final age = (now - r.startMs) / 1000.0;
+        final rad = age * _rippleSpeed;
+        final f = (1 - rad / (r.reach + 80)).clamp(0.0, 1.0).toDouble();
+        if (f <= 0) continue;
+        canvas.drawCircle(
+            me,
+            rad,
+            Paint()
+              ..style = PaintingStyle.fill
+              ..color = gold.withValues(alpha: 0.06 * f));
+        for (var j = 0; j < 2; j++) {
+          final rj = rad - j * 44.0;
+          if (rj <= meR) continue;
+          canvas.drawCircle(
+              me,
+              rj,
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = (3.0 - j * 1.0) * k2
+                ..color = gold.withValues(alpha: (0.46 - j * 0.16) * f));
         }
       }
     }
@@ -607,6 +764,80 @@ class MapSpirits {
         canvas.drawCircle(Offset(sway, -48 * u), 32 * u * (0.6 + g * 0.6),
             Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.30 * glow));
       }
+    }
+    canvas.restore();
+  }
+
+  /// بوته‌ی گل: خشک = ساقه‌های لخت، میانه = غنچه، کامل = گل‌های باز
+  static void _flowers(Canvas canvas, Offset p, double s, double g, double t,
+      bool dark, int seed) {
+    final u = s;
+    canvas.save();
+    canvas.translate(p.dx, p.dy);
+    _shadow(canvas, 26, u, dark);
+    final dry = dark ? const Color(0xFF8E7C58) : const Color(0xFF8D7A4F);
+    final live = dark ? const Color(0xFF5FAF6A) : const Color(0xFF4F9D54);
+    final stemC = Color.lerp(dry, live, g)!;
+    final sp = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = (1.3 + 0.5 * g) * u
+      ..color = stemC;
+    const cols = [
+      Color(0xFFFF7FAE),
+      Color(0xFFFFD54F),
+      Color(0xFFB69CFF),
+      Color(0xFFFF9A6B),
+      Color(0xFFFFFFFF),
+    ];
+    const n = 5;
+    final bud = _smooth((g - 0.35) / 0.3);
+    final open = _smooth((g - 0.65) / 0.35);
+    for (var i = 0; i < n; i++) {
+      final a = -math.pi / 2 + (i - 2) * 0.34;
+      final len = (13 + _h(seed * 5 + i, 3) * 9) * u * (0.55 + 0.45 * g);
+      final sway = math.sin(t * 1.4 + i + seed) * 1.4 * u * (0.3 + 0.7 * g);
+      final droop = (1 - g) * 4 * u;
+      final tip = Offset(
+          math.cos(a) * len + sway + (i - 2) * droop * 0.5, math.sin(a) * len + droop);
+      canvas.drawPath(
+          Path()
+            ..moveTo(0, 0)
+            ..quadraticBezierTo(tip.dx * 0.2, tip.dy * 0.6, tip.dx, tip.dy),
+          sp);
+      if (g > 0.2) {
+        final lf = _smooth((g - 0.2) / 0.3);
+        canvas.drawCircle(Offset(tip.dx * 0.45, tip.dy * 0.5), 2.3 * u * lf,
+            Paint()..color = const Color(0xFF6DBE6F).withValues(alpha: 0.95));
+      }
+      final c = cols[(seed + i) % cols.length];
+      if (bud > 0 && open < 1) {
+        final b = bud * (1 - open);
+        canvas.drawOval(
+            Rect.fromCenter(
+                center: tip + Offset(0, -2.0 * u * b),
+                width: 3.2 * u * b,
+                height: 5.4 * u * b),
+            Paint()..color = c);
+        canvas.drawCircle(tip, 1.5 * u * b,
+            Paint()..color = const Color(0xFF4F9D54));
+      }
+      if (open > 0) {
+        for (var k = 0; k < 5; k++) {
+          final pa = k * math.pi * 2 / 5 + i;
+          canvas.drawCircle(
+              tip + Offset(math.cos(pa) * 2.6 * u * open, math.sin(pa) * 2.6 * u * open - u),
+              1.9 * u * open,
+              Paint()..color = c.withValues(alpha: 0.96));
+        }
+        canvas.drawCircle(tip + Offset(0, -u), 1.4 * u * open,
+            Paint()..color = const Color(0xFFFFE08A));
+      }
+    }
+    if (g < 1.0 && g > 0) {
+      final glow = math.sin(g * math.pi);
+      canvas.drawCircle(Offset(0, -14 * u), 22 * u * (0.6 + g * 0.6),
+          Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.28 * glow));
     }
     canvas.restore();
   }

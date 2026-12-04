@@ -89,7 +89,11 @@ extension GoalListOps on MapStore {
       marked = true;
     }
     changed();
-    if (marked) onStepDone?.call(host, n); // پاداش فوری
+    if (marked) {
+      // انجامِ کار (حتی ناتمام) = سبز شدنِ یک درخت/کاکتوس/بوته‌ی خشکیده‌ی نقشه
+      MapSpirits.onAction(key: '${n.id}|log|$jk');
+      onStepDone?.call(host, n); // پاداش فوری
+    }
   }
 
   /// «کاملاً تمام شد» (برای کارهای غیرتکراری): پاداشِ بزرگ + جمع شدن شاخه وقتی همه‌ی زیرشاخه‌ها تمام شدند
@@ -106,6 +110,7 @@ extension GoalListOps on MapStore {
     n.extra['finishedAt'] = now;
     host.lastActivity = now;
     changed();
+    MapSpirits.onAction(key: '${n.id}|fin');
     onStepDone?.call(host, n);
   }
 
@@ -252,6 +257,10 @@ int stopTimer(ActionNode n) {
     list.add(e);
     // تمام‌کردنِ تایمر = دوست‌شدن با هیولای ذهنِ همین شاخه (یا یکی دیگر)
     MapSpirits.onTimerDone(n.id, elapsed);
+    // هر زمانِ ثبت‌شده (حتی اگر کار هنوز تمام نشده) یک عنصرِ خشکیده را زنده می‌کند
+    if (elapsed >= MapSpirits.minTimerSeconds) {
+      MapSpirits.onAction(key: '${n.id}|timer|${DateTime.now().millisecondsSinceEpoch}');
+    }
   }
   return elapsed;
 }
