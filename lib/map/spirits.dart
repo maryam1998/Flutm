@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/map_models.dart';
+import '../models/jalali.dart' show toJalaali;
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
 
@@ -39,6 +40,22 @@ MonsterKind? monsterKindOf(String? id) {
   return null;
 }
 
+/// برای آزمایشِ فصل‌ها: روزِ سال (۰ = اول فروردین … ۳۶۴ = آخر اسفند)؛ -۱ = تاریخِ گوشی
+const int kSeasonDebugDay = -1;
+
+/// وضعیتِ فصل (همه‌ی مقدارها ۰ تا ۱ و پیوسته‌اند)
+class _Season {
+  const _Season(this.leaf, this.autumn, this.summer, this.bloom, this.snow,
+      this.ground, this.flowers);
+  final double leaf; // پرپشتیِ برگ
+  final double autumn; // پیشرفتِ پاییز (رنگ)
+  final double summer; // سبزِ تیره‌ی تابستان
+  final double bloom; // شکوفه‌ی بهاری
+  final double snow; // برفِ روی شاخه‌ها
+  final double ground; // برگِ ریخته روی زمین
+  final double flowers; // فصلِ گل (کاکتوس، بوته‌ی گل…)
+}
+
 class _Ripple {
   _Ripple(this.startMs, this.reach);
   final int startMs;
@@ -69,6 +86,29 @@ class MapSpirits {
 
   static final List<_Ripple> _ripples = [];
   static final List<_Ripple> _aRipples = []; // موجِ طلاییِ کارهای انجام‌شده
+
+  /// تعدادِ شکوفه‌های درختِ جاری (از «پیشرفت» می‌آید؛ قبلِ هر رسم تنظیم می‌شود)
+  static int _bloomN = 0;
+
+  /// فصلِ جاری (از تاریخِ گوشی)؛ هر ۳۰ ثانیه یک‌بار دوباره محاسبه می‌شود
+  static _Season _ss = _seasonCalc();
+  static int _ssStamp = -1;
+
+  /// حداکثر درختِ بزرگ در هر ناحیه (۶۴۰×۶۴۰)؛ بقیه کوچک‌اند (بوته، گل، کاکتوس…)
+  static const int _maxBigPerRegion = 3;
+  static final Map<int, int> _bigCount = {};
+
+  static int _capBig(int kind, Offset off, int sd) {
+    if (kind > 3) return kind; // فقط ۰=کاج ۱=چنار ۲=نخل ۳=شکوفه بزرگ‌اند
+    final key = (off.dx / 640).floor() * 1000 + (off.dy / 640).floor();
+    final c = _bigCount[key] ?? 0;
+    if (c >= _maxBigPerRegion) {
+      final h = _h(sd, 8);
+      return h < 0.3 ? 4 : (h < 0.55 ? 5 : (h < 0.8 ? 6 : 7));
+    }
+    _bigCount[key] = c + 1;
+    return kind;
+  }
 
   /// از سازنده‌ی MapStore صدا زده می‌شود
   static void bind(MapState Function() state, VoidCallback changed,
@@ -206,6 +246,7 @@ class MapSpirits {
   static List<_Spot> _spots(Offset me) {
     final c = _pool;
     if (c != null && _poolX == me.dx && _poolY == me.dy) return c;
+    _bigCount.clear();
     final out = <_Spot>[];
     const n = 9;
     for (var iy = -n; iy <= n; iy++) {
@@ -218,7 +259,7 @@ class MapSpirits {
         final d = off.distance;
         if (d < _inner || d > _outer) continue;
         final r = _h(sd, 4);
-        final kind = r < 0.20
+        var kind = r < 0.20
             ? 0 // کاج/سرو
             : r < 0.42
                 ? 1 // چنار/بلوط
@@ -229,6 +270,7 @@ class MapSpirits {
                         : r < 0.88
                             ? 4 // کاکتوس
                             : 5; // بوته‌ی خار
+        kind = _capBig(kind, off, sd);
         out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, _h(sd, 5) < 0.07, d,
             d * (0.4 + 1.2 * _h(sd, 7))));
       }
@@ -277,19 +319,23 @@ class MapSpirits {
         }
         if (clash) continue;
         final r = _h(sd, 4);
-        final kind = r < 0.22
+        // آمیزه‌ی تصادفی: درخت، شکوفه، کاج، نخل، کاکتوس، خار، بوته‌ی گل، بوته
+        var kind = r < 0.20
             ? 1 // چنار/بلوط
-            : r < 0.36
-                ? 0 // کاج/سرو
-                : r < 0.46
-                    ? 2 // نخل
-                    : r < 0.58
-                        ? 3 // بادام/شکوفه
-                        : r < 0.76
+            : r < 0.32
+                ? 3 // درختِ شکوفه
+                : r < 0.40
+                    ? 0 // کاج/سرو
+                    : r < 0.46
+                        ? 2 // نخل
+                        : r < 0.62
                             ? 4 // کاکتوس (گل می‌دهد)
-                            : r < 0.86
+                            : r < 0.74
                                 ? 5 // بوته‌ی خار
-                                : 6; // بوته‌ی گل: غنچه ← گل
+                                : r < 0.88
+                                    ? 6 // بوته‌ی گل: غنچه ← گل
+                                    : 7; // بوته‌ی سبز
+        kind = _capBig(kind, off, sd);
         out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, d,
             d * (0.4 + 1.2 * _h(sd, 7))));
       }
@@ -324,6 +370,10 @@ class MapSpirits {
     final life = (s.extra['gratLife'] as num?)?.toInt() ?? 0;
     final lifeAt = (s.extra['gratLifeAt'] as num?)?.toInt() ?? 0;
     final now = _nowMs();
+    if (now ~/ 30000 != _ssStamp) {
+      _ssStamp = now ~/ 30000;
+      _ss = _seasonCalc();
+    }
     final me = Offset(s.me.x, s.me.y);
     final meR = s.me.radius;
     final z = zoom <= 0 ? 1.0 : zoom;
@@ -363,10 +413,11 @@ class MapSpirits {
           }
         }
         final sz = sp.size * pulse;
+        _bloomN = math.max(0, life - sp.rank - 1);
         if (sp.spring) {
           _spring(canvas, p, sz, g, t, dark, sp.rank);
         } else {
-          _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
+          _drawSpot(canvas, p, sz, g, t, dark, sp, alive);
         }
       }
 
@@ -397,11 +448,8 @@ class MapSpirits {
           }
         }
         final sz = sp.size * pulse;
-        if (sp.kind == 6) {
-          _flowers(canvas, p, sz, g, t, dark, sp.rank);
-        } else {
-          _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
-        }
+        _bloomN = math.max(0, aLife - sp.rank - 1);
+        _drawSpot(canvas, p, sz, g, t, dark, sp, alive);
       }
     }
 
@@ -464,96 +512,38 @@ class MapSpirits {
 
   // ───────────────────────── درخت ─────────────────────────
 
-  static void _plane(
-      Canvas canvas, Offset p, double s, double g, double t, bool dark, int seed) {
-    final u = s;
-    canvas.save();
-    canvas.translate(p.dx, p.dy);
-    // سایه‌ی زیرِ درخت
-    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 38 * u, height: 10 * u),
-        Paint()..color = const Color(0xFF000000).withValues(alpha: dark ? 0.22 : 0.13));
-
-    final dryTrunk = dark ? const Color(0xFF8E7C62) : const Color(0xFF8A7757);
-    final liveTrunk = dark ? const Color(0xFF8A6A48) : const Color(0xFF6B4A2B);
-    final trunkC = Color.lerp(dryTrunk, liveTrunk, g)!;
-    final sway = math.sin(t * 1.1 + seed) * 1.6 * u * (0.3 + 0.7 * g);
-
-    // تنه
-    final trunk = Path()
-      ..moveTo(-4.5 * u, 0)
-      ..quadraticBezierTo(-2.5 * u, -20 * u, -2.2 * u + sway * 0.3, -40 * u)
-      ..lineTo(2.2 * u + sway * 0.3, -40 * u)
-      ..quadraticBezierTo(2.5 * u, -20 * u, 4.5 * u, 0)
-      ..close();
-    canvas.drawPath(trunk, Paint()..color = trunkC);
-
-    // شاخه‌ها: [x۰, y۰, x۱, y۱]
-    final br = <List<double>>[
-      [0, -26, -17, -45],
-      [0, -32, 16, -51],
-      [0, -39, -5, -62],
-      [-17, -45, -26, -52],
-      [16, -51, 24, -60],
-    ];
-    final bp = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..color = trunkC;
-    for (var i = 0; i < br.length; i++) {
-      final b = br[i];
-      final sw = (i < 3 ? 3.0 : 1.8) * u;
-      bp.strokeWidth = sw;
-      final dx = i < 3 ? sway * 0.5 : sway;
-      canvas.drawLine(Offset(b[0] * u, b[1] * u),
-          Offset(b[2] * u + dx, b[3] * u), bp);
-    }
-
-    // برگ‌ها (کم‌کم، یکی‌یکی)
-    if (g > 0.0) {
-      final leaves = <List<double>>[
-        [-17, -45, 11],
-        [16, -51, 12],
-        [-5, -62, 13],
-        [-26, -52, 8],
-        [24, -60, 8.5],
-        [-4, -48, 12],
-        [6, -57, 9],
-      ];
-      for (var i = 0; i < leaves.length; i++) {
-        final q = leaves[i];
-        final gi = _smooth(g * 1.5 - i * 0.14);
-        if (gi <= 0) continue;
-        final c = Offset(q[0] * u + sway, q[1] * u);
-        final r = q[2] * u * gi;
-        final tint = _h(seed * 7 + i, 5);
-        final dk = Color.lerp(const Color(0xFF2F8A4E), const Color(0xFF3E9B5A), tint)!;
-        final lt = Color.lerp(const Color(0xFF79C46A), const Color(0xFF9BD67A), tint)!;
-        canvas.drawCircle(c + Offset(1.2 * u, 1.8 * u), r,
-            Paint()..color = dk.withValues(alpha: 0.95));
-        canvas.drawCircle(c + Offset(-1.0 * u, -1.0 * u), r * 0.82,
-            Paint()..color = lt.withValues(alpha: 0.95));
-      }
-      // درخششِ لحظه‌ی بیدارشدن
-      if (g < 1.0) {
-        final glow = math.sin(g * math.pi);
-        canvas.drawCircle(
-            Offset(sway, -50 * u),
-            34 * u * (0.6 + g * 0.6),
-            Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.30 * glow));
-      }
-    }
-    canvas.restore();
-  }
-
   // ───────────────────────── انواعِ درخت و بوته ─────────────────────────
   // کاج/سرو · چنار/بلوط · نخل · بادام/شکوفه · کاکتوس · بوته‌ی خار
   // هر جایگاه نوعِ ثابتِ خودش را دارد؛ g=۰ خشکیده، g=۱ سرسبز/شکوفا.
 
+  /// یک جایگاه را می‌کشد: برگِ ریخته‌ی پایِ درخت (پاییز/زمستان) + خارِ خشکِ
+  /// غلتان (باد گاهی بوته‌ی خشک را با خودش می‌برد) + خودِ گیاه
+  static void _drawSpot(Canvas canvas, Offset p, double sz, double g, double t,
+      bool dark, _Spot sp, bool alive) {
+    if ((sp.kind == 1 || sp.kind == 3) &&
+        alive &&
+        g >= 1.0 &&
+        _ss.ground > 0.02) {
+      _fallen(canvas, p, sz, t, sp.rank);
+    }
+    if (sp.kind == 5 && g <= 0.0) {
+      _dryThorn(canvas, p, sz, t, dark, sp.rank);
+      return;
+    }
+    _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
+  }
+
   static void _plant(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed, int kind) {
     switch (kind) {
+      case 6:
+        _flowers(canvas, p, s, g, t, dark, seed);
+        break;
+      case 7:
+        _shrub(canvas, p, s, g, t, dark, seed);
+        break;
       case 1:
-        _plane(canvas, p, s, g, t, dark, seed);
+        _broadleaf(canvas, p, s, g, t, dark, seed, false);
         break;
       case 0:
         _pine(canvas, p, s, g, t, dark, seed);
@@ -562,7 +552,7 @@ class MapSpirits {
         _palm(canvas, p, s, g, t, dark, seed);
         break;
       case 3:
-        _almond(canvas, p, s, g, t, dark, seed);
+        _broadleaf(canvas, p, s, g, t, dark, seed, true);
         break;
       case 4:
         _cactus(canvas, p, s, g, t, dark, seed);
@@ -629,6 +619,15 @@ class MapSpirits {
               ..lineTo(-w * 0.1 + sway * 0.4, yb)
               ..close(),
             Paint()..color = const Color(0xFF6FBF73).withValues(alpha: 0.35));
+        if (_ss.snow > 0.02) {
+          canvas.drawPath(
+              Path()
+                ..moveTo(sway * (j / 4), yt)
+                ..lineTo(w * 0.55 + sway * 0.4, yt + (yb - yt) * 0.5)
+                ..lineTo(-w * 0.55 + sway * 0.4, yt + (yb - yt) * 0.5)
+                ..close(),
+              Paint()..color = Colors.white.withValues(alpha: 0.85 * _ss.snow));
+        }
       }
       if (g < 1.0) {
         final glow = math.sin(g * math.pi);
@@ -697,72 +696,323 @@ class MapSpirits {
     canvas.restore();
   }
 
-  /// بادام/شکوفه: گل‌های صورتی و سفید
-  static void _almond(Canvas canvas, Offset p, double s, double g, double t,
-      bool dark, int seed) {
-    final u = s * 0.95;
+  // ───────────────────────── فصل‌ها (از تاریخِ گوشی، ماهِ شمسی) ─────────────────────────
+  // همه‌چیز آهسته و پیوسته عوض می‌شود (نه یک‌دفعه): برگِ بهاری کم‌کم پرپشت،
+  // پاییز کم‌کم زرد ← نارنجی ← قهوه‌ای و ریزش، زمستان لخت و برفی.
+
+  static _Season _seasonCalc() {
+    int dy;
+    if (kSeasonDebugDay >= 0) {
+      dy = kSeasonDebugDay % 365;
+    } else {
+      final n = DateTime.now();
+      final j = toJalaali(n.year, n.month, n.day);
+      dy = (j.jm <= 6 ? (j.jm - 1) * 31 : 186 + (j.jm - 7) * 30) + j.jd - 1;
+      dy = dy.clamp(0, 364).toInt();
+    }
+    final d = dy.toDouble();
+    double sm(double a, double b, double x) => _smooth((x - a) / (b - a));
+    double leaf;
+    double autumn = 0;
+    if (d < 93) {
+      leaf = sm(0, 24, d); // فروردین تا خرداد: برگ‌ها کم‌کم باز می‌شوند
+    } else if (d < 186) {
+      leaf = 1; // تیر تا شهریور
+    } else if (d < 276) {
+      autumn = (d - 186) / 90; // مهر تا آذر
+      leaf = 1 - 0.8 * sm(0.45, 1.0, autumn);
+    } else {
+      autumn = 1;
+      leaf = 0.2 * (1 - sm(276, 300, d)); // دی به بعد: لخت
+    }
+    final summer = d < 186 ? sm(60, 125, d) : 0.0;
+    final bloom = d < 93 ? sm(2, 16, d) * (1 - sm(62, 92, d)) : 0.0;
+    final snow = d >= 276 ? sm(276, 306, d) * (1 - sm(336, 362, d)) : 0.0;
+    final ground =
+        d < 40 ? 1 - sm(0, 40, d) : (d >= 200 ? sm(200, 265, d) : 0.0);
+    final flowers = d < 93
+        ? sm(4, 30, d)
+        : (d < 200 ? 1.0 : (d < 270 ? 1 - sm(200, 265, d) : 0.0));
+    return _Season(leaf, autumn, summer, bloom, snow, ground, flowers);
+  }
+
+  static Color _autumnColor(double k) {
+    const stops = [
+      Color(0xFF3E9B5A),
+      Color(0xFF9BBF3F),
+      Color(0xFFF2C230),
+      Color(0xFFE8801E),
+      Color(0xFFB0561F),
+      Color(0xFF7A4A25),
+    ];
+    final x = k.clamp(0.0, 1.0).toDouble() * (stops.length - 1);
+    final i = x.floor().clamp(0, stops.length - 2).toInt();
+    return Color.lerp(stops[i], stops[i + 1], x - i)!;
+  }
+
+  /// رنگِ تیره و روشنِ برگِ یک خوشه در فصلِ جاری
+  static (Color, Color) _leafColors(double hh) {
+    final S = _ss;
+    var dk = Color.lerp(const Color(0xFF3FA05A), const Color(0xFF1F6B3A), S.summer)!;
+    var lt = Color.lerp(const Color(0xFF9BE070), const Color(0xFF4FA862), S.summer)!;
+    if (S.autumn > 0) {
+      final ak = (S.autumn * 1.1 + (hh - 0.5) * 0.35).clamp(0.0, 1.0).toDouble();
+      final tAut = _smooth(S.autumn / 0.2);
+      final ac = _autumnColor(ak);
+      dk = Color.lerp(dk, Color.lerp(ac, Colors.black, 0.18)!, tAut)!;
+      lt = Color.lerp(lt, Color.lerp(ac, Colors.white, 0.18)!, tAut)!;
+    }
+    return (dk, lt);
+  }
+
+  /// نسیم: بیشترِ وقت آرام، گاهی وزشِ کوتاه (۰ تا ۱)
+  static double _gust(double t, double x) {
+    final u = t - x * 0.003;
+    final v = math.sin(u * 0.21) + 0.7 * math.sin(u * 0.53 + 1.3);
+    return _smooth((v - 0.7) / 1.0);
+  }
+
+  /// برگ‌های ریخته‌ی پایِ درخت؛ با وزشِ باد جابه‌جا و چرخانده می‌شوند
+  static void _fallen(Canvas canvas, Offset p, double u, double t, int seed) {
+    final S = _ss;
+    final n = (3 + 9 * S.ground).round();
+    final pa = Paint();
+    for (var i = 0; i < n; i++) {
+      final k = seed * 17 + i;
+      final a = _h(k, 41) * math.pi * 2;
+      final rad = (10 + _h(k, 42) * 38) * u;
+      final ph = _h(k, 43) * 6.28;
+      final gust = _gust(t, p.dx + i * 9);
+      final push = gust * (14 + 22 * _h(k, 44)) * u;
+      final hop = gust * math.sin(t * 6 + ph).abs() * 5 * u;
+      final pos = p +
+          Offset(math.cos(a) * rad * 1.1 + push,
+              math.sin(a) * rad * 0.32 + push * 0.12 - hop);
+      final rot = a + gust * math.sin(t * 4 + ph) * 1.2;
+      final col = _autumnColor(0.45 + _h(k, 45) * 0.5);
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(rot);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 4.2 * u, height: 2.2 * u),
+          pa..color = col.withValues(alpha: 0.9));
+      canvas.restore();
+    }
+  }
+
+  /// بوته‌ی خارِ خشک: هر از گاهی (تصادفی) باد آن را می‌کَند و می‌غلتاند و می‌برد؛
+  /// کمی بعد دوباره از خاک می‌روید
+  static void _dryThorn(
+      Canvas canvas, Offset p, double s, double t, bool dark, int seed) {
+    final per = 60.0 + _h(seed, 51) * 60.0;
+    final ph = (t + _h(seed, 52) * per) % per;
+    const roll = 11.0;
+    if (ph < roll) {
+      final e = ph;
+      final dx = e * e * 0.9 + e * 18;
+      final pos = p +
+          Offset(dx * s * 0.9,
+              -math.sin(e * 3.3).abs() * 9 * s + e * 1.2 * s);
+      final fade = e > roll - 2 ? ((roll - e) / 2).clamp(0.0, 1.0).toDouble() : 1.0;
+      if (fade < 1.0) {
+        canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, fade));
+      } else {
+        canvas.save();
+      }
+      canvas.translate(pos.dx, pos.dy - 6 * s);
+      canvas.rotate(e * 3.2);
+      canvas.translate(0, 6 * s);
+      _thorn(canvas, Offset.zero, s, 0.0, t, dark, seed);
+      canvas.restore();
+      return;
+    }
+    if (ph < roll + 6) return; // رفته؛ جایش خالی است
+    if (ph < roll + 9) {
+      final k = _smooth((ph - roll - 6) / 3);
+      _thorn(canvas, p, s * (0.25 + 0.75 * k), 0.0, t, dark, seed);
+      return;
+    }
+    final pre = per - ph;
+    if (pre < 2.0) {
+      // باد دارد جمع می‌شود: بوته می‌لرزد
+      canvas.save();
+      canvas.translate(p.dx, p.dy);
+      canvas.rotate(math.sin(t * 18) * 0.1 * (1 - pre / 2));
+      _thorn(canvas, Offset.zero, s, 0.0, t, dark, seed);
+      canvas.restore();
+      return;
+    }
+    _thorn(canvas, p, s, 0.0, t, dark, seed);
+  }
+
+  /// درختِ پهن‌برگ (چنار/بلوط و درختِ شکوفه): رشد، فصل و شکوفه‌ی تدریجی
+  static void _broadleaf(Canvas canvas, Offset p, double s, double g, double t,
+      bool dark, int seed, bool almond) {
+    final S = _ss;
+    final u = s * (almond ? 0.98 : 1.0);
     canvas.save();
     canvas.translate(p.dx, p.dy);
-    _shadow(canvas, 34, u, dark);
-    final trunkC = Color.lerp(
-        _dryWood(dark), dark ? const Color(0xFF7D5E40) : const Color(0xFF5F4128), g)!;
-    final sway = math.sin(t * 1.1 + seed) * 1.5 * u * (0.3 + 0.7 * g);
+    _shadow(canvas, almond ? 36 : 38, u, dark);
+    final liveTrunk = almond
+        ? (dark ? const Color(0xFF7D5E40) : const Color(0xFF5F4128))
+        : (dark ? const Color(0xFF8A6A48) : const Color(0xFF6B4A2B));
+    final trunkC = Color.lerp(_dryWood(dark), liveTrunk, g)!;
+    final sway = math.sin(t * 1.1 + seed) * 1.6 * u * (0.3 + 0.7 * g);
     canvas.drawPath(
         Path()
-          ..moveTo(-4 * u, 0)
-          ..quadraticBezierTo(-2 * u, -14 * u, -1.8 * u + sway * 0.3, -30 * u)
-          ..lineTo(1.8 * u + sway * 0.3, -30 * u)
-          ..quadraticBezierTo(2 * u, -14 * u, 4 * u, 0)
+          ..moveTo(-4.6 * u, 0)
+          ..quadraticBezierTo(-2.5 * u, -20 * u, -2.2 * u + sway * 0.3, -40 * u)
+          ..lineTo(2.2 * u + sway * 0.3, -40 * u)
+          ..quadraticBezierTo(2.5 * u, -20 * u, 4.6 * u, 0)
           ..close(),
         Paint()..color = trunkC);
-    final br = <List<double>>[
-      [0, -22, -16, -42],
-      [0, -26, 15, -46],
-      [0, -30, -3, -54],
-      [-16, -42, -25, -48],
-      [15, -46, 23, -54],
-    ];
+    final br = almond
+        ? const <List<double>>[
+            [0, -22, -16, -42], [0, -26, 15, -46], [0, -30, -3, -54],
+            [-16, -42, -25, -48], [15, -46, 23, -54], [-3, -54, -9, -70],
+            [15, -46, 12, -64], [-25, -48, -31, -56],
+          ]
+        : const <List<double>>[
+            [0, -26, -17, -45], [0, -32, 16, -51], [0, -39, -5, -62],
+            [-17, -45, -26, -52], [16, -51, 24, -60], [-5, -62, -10, -72],
+            [16, -51, 12, -66], [24, -60, 30, -64],
+          ];
     final bp = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..color = trunkC;
+    final snowP = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: 0.9 * S.snow);
     for (var i = 0; i < br.length; i++) {
       final b = br[i];
-      bp.strokeWidth = (i < 3 ? 2.8 : 1.6) * u;
-      canvas.drawLine(Offset(b[0] * u, b[1] * u),
-          Offset(b[2] * u + sway * (i < 3 ? 0.5 : 1.0), b[3] * u), bp);
-    }
-    if (g > 0) {
-      final pink = seed % 2 == 0;
-      final petal = pink ? const Color(0xFFF7B6CF) : const Color(0xFFFFF1F5);
-      final core = pink ? const Color(0xFFE88DB0) : const Color(0xFFFBD3E1);
-      final bl = <List<double>>[
-        [-16, -42, 9], [15, -46, 10], [-3, -54, 10], [-25, -48, 7],
-        [23, -54, 7.5], [-6, -44, 8], [7, -52, 7],
-      ];
-      for (var i = 0; i < bl.length; i++) {
-        final q = bl[i];
-        final gi = _smooth(g * 1.5 - i * 0.14);
-        if (gi <= 0) continue;
-        final c = Offset(q[0] * u + sway, q[1] * u);
-        final r = q[2] * u * gi;
-        canvas.drawCircle(c + Offset(0.8 * u, 1.4 * u), r,
-            Paint()..color = core.withValues(alpha: 0.9));
-        canvas.drawCircle(c, r * 0.86, Paint()..color = petal.withValues(alpha: 0.95));
-        // چند گلِ ریز دورش
-        for (var k = 0; k < 3; k++) {
-          final a = _h(seed * 5 + i, 20 + k) * math.pi * 2;
-          canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r * 0.9, r * 0.26,
-              Paint()..color = petal.withValues(alpha: 0.9));
-        }
-        // برگِ سبزِ ریز
-        canvas.drawCircle(c + Offset(r * 0.55, r * 0.5), r * 0.2,
-            Paint()..color = const Color(0xFF6DBE6F).withValues(alpha: 0.9));
+      final w = (i < 3 ? 3.0 : (i < 5 ? 1.9 : 1.2)) * u;
+      final dx = i < 3 ? sway * 0.5 : sway;
+      bp.strokeWidth = w;
+      final a0 = Offset(b[0] * u, b[1] * u);
+      final a1 = Offset(b[2] * u + dx, b[3] * u);
+      canvas.drawLine(a0, a1, bp);
+      if (g > 0.3 && S.snow > 0.02) {
+        snowP.strokeWidth = w * 0.55;
+        canvas.drawLine(a0 + Offset(0, -0.9 * u), a1 + Offset(0, -0.9 * u), snowP);
       }
-      if (g < 1.0) {
-        final glow = math.sin(g * math.pi);
-        canvas.drawCircle(Offset(sway, -48 * u), 32 * u * (0.6 + g * 0.6),
-            Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.30 * glow));
+    }
+    // خوشه‌های برگ: [x, y, شعاع]
+    final cl = almond
+        ? const <List<double>>[
+            [-16, -42, 10], [15, -46, 11], [-3, -54, 12], [-25, -48, 8],
+            [23, -54, 8.5], [-6, -44, 9], [7, -52, 9], [-14, -58, 8],
+            [10, -64, 8], [0, -70, 7],
+          ]
+        : const <List<double>>[
+            [-17, -45, 11], [16, -51, 12], [-5, -62, 13], [-26, -52, 8],
+            [24, -60, 8.5], [-4, -48, 12], [6, -57, 9], [-12, -58, 9],
+            [12, -66, 8],
+          ];
+    final n = cl.length;
+    for (var i = 0; i < n; i++) {
+      final q = cl[i];
+      final gi = _smooth(g * 1.5 - i * 0.12);
+      if (gi <= 0) continue;
+      // پاییز/زمستان: خوشه‌های آخر زودتر می‌ریزند
+      final lv = ((S.leaf * 1.25 - i / n * 0.6) / 0.35).clamp(0.0, 1.0).toDouble();
+      if (lv <= 0) continue;
+      final hh = _h(seed * 7 + i, 5);
+      final cs = _leafColors(hh);
+      final c = Offset(q[0] * u + sway, q[1] * u);
+      final r = q[2] * u * gi * (0.55 + 0.45 * lv) * (1 + 0.08 * S.summer);
+      canvas.drawCircle(c + Offset(1.2 * u, 1.8 * u), r,
+          Paint()..color = cs.$1.withValues(alpha: 0.95 * lv));
+      canvas.drawCircle(c + Offset(-1.0 * u, -1.0 * u), r * 0.82,
+          Paint()..color = cs.$2.withValues(alpha: 0.95 * lv));
+      canvas.drawCircle(c + Offset(-0.35 * r, -0.4 * r), r * 0.34,
+          Paint()..color = Colors.white.withValues(alpha: 0.12 * lv));
+    }
+    // شکوفه‌ی تدریجی: با هر پیشرفت یک شکوفه‌ی کوچک (فقط بهار)
+    if (S.bloom > 0.01 && g > 0.6 && _bloomN > 0) {
+      final cnt = math.min(_bloomN, 14);
+      final shown = (cnt * S.bloom).ceil();
+      for (var k = 0; k < shown; k++) {
+        final cq = cl[(k * 3 + seed) % n];
+        final a = _h(seed * 13 + k, 31) * math.pi * 2;
+        final rr = _h(seed * 13 + k, 32) * cq[2] * 0.9 * u;
+        final c = Offset(cq[0] * u + sway + math.cos(a) * rr,
+            cq[1] * u + math.sin(a) * rr * 0.8);
+        final petal = k.isEven ? const Color(0xFFF7B6CF) : const Color(0xFFFFF1F5);
+        for (var j = 0; j < 5; j++) {
+          final pa = j * math.pi * 2 / 5 + k;
+          canvas.drawCircle(c + Offset(math.cos(pa), math.sin(pa)) * 1.5 * u,
+              1.3 * u, Paint()..color = petal.withValues(alpha: 0.97));
+        }
+        canvas.drawCircle(c, 0.9 * u, Paint()..color = const Color(0xFFFFD54F));
+      }
+    }
+    // درخششِ لحظه‌ی بیدارشدن
+    if (g > 0 && g < 1.0) {
+      final glow = math.sin(g * math.pi);
+      canvas.drawCircle(Offset(sway, -50 * u), 34 * u * (0.6 + g * 0.6),
+          Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.30 * glow));
+    }
+    canvas.restore();
+  }
+
+  /// بوته‌ی سبز: خشک = شاخه‌های قهوه‌ای، زنده = برگ (با رنگِ فصل) و گلِ ریز
+  static void _shrub(Canvas canvas, Offset p, double s, double g, double t,
+      bool dark, int seed) {
+    final S = _ss;
+    final u = s;
+    canvas.save();
+    canvas.translate(p.dx, p.dy);
+    _shadow(canvas, 28, u, dark);
+    final twig = Color.lerp(_dryWood(dark), const Color(0xFF6B5030), g)!;
+    final tp = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.3 * u
+      ..color = twig;
+    final sway = math.sin(t * 1.3 + seed) * 1.0 * u * (0.3 + 0.7 * g);
+    for (var i = 0; i < 7; i++) {
+      final a = -math.pi * (0.12 + 0.76 * i / 6);
+      final len = (10 + _h(seed * 3 + i, 9) * 6) * u;
+      final tip = Offset(math.cos(a) * len + sway, math.sin(a) * len * 0.95);
+      canvas.drawPath(
+          Path()
+            ..moveTo(0, 0)
+            ..quadraticBezierTo(tip.dx * 0.3, tip.dy * 0.9, tip.dx, tip.dy),
+          tp);
+    }
+    const cl = <List<double>>[
+      [-9, -9, 6.5], [0, -14, 7.5], [9, -9, 6.5], [-4, -6, 6], [5, -5, 6],
+    ];
+    final lv = (S.leaf * 1.3).clamp(0.0, 1.0).toDouble();
+    if (g > 0 && lv > 0) {
+      for (var i = 0; i < cl.length; i++) {
+        final q = cl[i];
+        final gi = _smooth(g * 1.5 - i * 0.12);
+        if (gi <= 0) continue;
+        final cs = _leafColors(_h(seed * 5 + i, 6));
+        final c = Offset(q[0] * u + sway, q[1] * u);
+        final r = q[2] * u * gi * (0.6 + 0.4 * lv);
+        canvas.drawCircle(c + Offset(0.8 * u, 1.2 * u), r,
+            Paint()..color = cs.$1.withValues(alpha: 0.95 * lv));
+        canvas.drawCircle(c + Offset(-0.7 * u, -0.7 * u), r * 0.8,
+            Paint()..color = cs.$2.withValues(alpha: 0.95 * lv));
+      }
+      if (g > 0.8 && S.flowers > 0.3) {
+        final cnt = math.min(math.max(_bloomN, 2), 8);
+        for (var k = 0; k < cnt; k++) {
+          final q = cl[k % cl.length];
+          final c = Offset(
+              q[0] * u + sway + (_h(seed * 9 + k, 61) - 0.5) * 8 * u,
+              q[1] * u + (_h(seed * 9 + k, 62) - 0.5) * 6 * u);
+          canvas.drawCircle(
+              c,
+              1.4 * u * S.flowers,
+              Paint()
+                ..color = k.isEven
+                    ? const Color(0xFFFF8FB3)
+                    : const Color(0xFFFFE08A));
+        }
       }
     }
     canvas.restore();
@@ -772,6 +1022,8 @@ class MapSpirits {
   static void _flowers(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed) {
     final u = s;
+    final gw = g; // برای درخششِ بیدارشدن
+    g = g * (0.3 + 0.7 * _ss.flowers); // پاییز/زمستان: گل‌ها کم‌کم خشک می‌شوند
     canvas.save();
     canvas.translate(p.dx, p.dy);
     _shadow(canvas, 26, u, dark);
@@ -834,8 +1086,8 @@ class MapSpirits {
             Paint()..color = const Color(0xFFFFE08A));
       }
     }
-    if (g < 1.0 && g > 0) {
-      final glow = math.sin(g * math.pi);
+    if (gw < 1.0 && gw > 0) {
+      final glow = math.sin(gw * math.pi);
       canvas.drawCircle(Offset(0, -14 * u), 22 * u * (0.6 + g * 0.6),
           Paint()..color = const Color(0xFFFFE9A0).withValues(alpha: 0.28 * glow));
     }
@@ -894,8 +1146,8 @@ class MapSpirits {
       canvas.drawLine(Offset(dx, y), Offset(dx * 1.5, y - 1.5 * u), sp);
     }
     // گلِ صورتیِ سرِ کاکتوس
-    if (g > 0.75) {
-      final f = _smooth((g - 0.75) / 0.25);
+    if (g > 0.75 && _ss.flowers > 0.05) {
+      final f = _smooth((g - 0.75) / 0.25) * _ss.flowers;
       canvas.drawCircle(Offset(0, -h - 1.5 * u), 3.4 * u * f,
           Paint()..color = const Color(0xFFFF7FAE).withValues(alpha: 0.95));
       canvas.drawCircle(Offset(0, -h - 1.5 * u), 1.4 * u * f,
@@ -936,8 +1188,8 @@ class MapSpirits {
             Paint()..color = const Color(0xFF6DBE6F).withValues(alpha: 0.95));
       }
     }
-    if (g > 0.7) {
-      final f = _smooth((g - 0.7) / 0.3);
+    if (g > 0.7 && _ss.flowers > 0.05) {
+      final f = _smooth((g - 0.7) / 0.3) * _ss.flowers;
       final fc = seed % 2 == 0 ? const Color(0xFFFFD54F) : const Color(0xFFFF8FB3);
       for (var i = 0; i < 3; i++) {
         canvas.drawCircle(
