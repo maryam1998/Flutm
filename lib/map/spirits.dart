@@ -43,6 +43,21 @@ MonsterKind? monsterKindOf(String? id) {
 /// برای آزمایشِ فصل‌ها: روزِ سال (۰ = اول فروردین … ۳۶۴ = آخر اسفند)؛ -۱ = تاریخِ گوشی
 const int kSeasonDebugDay = -1;
 
+/// false = «فصلِ جادوییِ شخصی»: فصل با پیشرفتِ خودِ کاربر جلو می‌رود (شکرگزاری،
+/// تمرین، بازی فراوانی، سناریونویسی، انجامِ کار…) نه با تقویم؛ پس نتیجه سریع است.
+/// true = فصلِ واقعیِ تقویم (کند).
+const bool kSeasonByCalendar = false;
+
+/// هر پیشرفت فصل را این‌قدر «روز» جلو می‌برد (سال = ۳۶۵ روز ← حدودِ ۲۶ پیشرفت
+/// برای یک چرخه‌ی کامل بهار ← تابستان ← پاییز ← زمستان)
+const double kSeasonDaysPerStep = 14.0;
+
+/// شروعِ چرخه: اواخرِ فروردین (برگ‌های بهاری باز شده‌اند)؛ پس اولین درخت با برگ می‌روید
+const double kSeasonStartDay = 18.0;
+
+/// مدتِ گذارِ نرمِ فصل بعد از هر پیشرفت (میلی‌ثانیه)
+const int kSeasonStepMs = 3500;
+
 /// وضعیتِ فصل (همه‌ی مقدارها ۰ تا ۱ و پیوسته‌اند)
 class _Season {
   const _Season(this.leaf, this.autumn, this.summer, this.bloom, this.snow,
@@ -91,8 +106,7 @@ class MapSpirits {
   static int _bloomN = 0;
 
   /// فصلِ جاری (از تاریخِ گوشی)؛ هر ۳۰ ثانیه یک‌بار دوباره محاسبه می‌شود
-  static _Season _ss = _seasonCalc();
-  static int _ssStamp = -1;
+  static _Season _ss = _seasonCalc(0);
 
   /// حداکثر درختِ بزرگ در هر ناحیه (۶۴۰×۶۴۰)؛ بقیه کوچک‌اند (بوته، گل، کاکتوس…)
   static const int _maxBigPerRegion = 3;
@@ -126,6 +140,7 @@ class MapSpirits {
   static void onGratitude() {
     if (!_awaken()) return;
     _freeOne(by: 'gratitude');
+    _bumpSeason();
     _changed?.call();
   }
 
@@ -133,6 +148,7 @@ class MapSpirits {
   /// خشکیده‌ی تصادفی در اطرافِ «من» سبز می‌شود
   static void onPractice() {
     if (!_awaken()) return;
+    _bumpSeason();
     _changed?.call();
   }
 
@@ -163,7 +179,38 @@ class MapSpirits {
     final dist = spots.isEmpty ? 0.0 : _aRankDist[math.min(n, spots.length - 1)];
     _aRipples.add(_Ripple(now, dist + 170));
     if (_aRipples.length > 4) _aRipples.removeAt(0);
+    _bumpSeason();
     _changed?.call();
+  }
+
+  static String _seasonName(double day) {
+    final d = day % 365;
+    return d < 93 ? 'spring' : (d < 186 ? 'summer' : (d < 276 ? 'autumn' : 'winter'));
+  }
+
+  /// هر پیشرفت (شکرگزاری، تمرین، بازی فراوانی، سناریو، انجامِ کار…) فصلِ جادوییِ
+  /// نقشه را کمی جلو می‌برد؛ با رسیدنِ فصلِ تازه یک پیامِ کوتاه می‌آید.
+  static void _bumpSeason() {
+    final get = _state;
+    if (get == null) return;
+    final s = get();
+    final cur = (s.extra['magicPts'] as num?)?.toInt() ??
+        ((s.extra['gratLife'] as num?)?.toInt() ?? 0) +
+            ((s.extra['actLife'] as num?)?.toInt() ?? 0);
+    final next = cur + 1;
+    s.extra['magicPts'] = next;
+    s.extra['magicAt'] = _nowMs();
+    final before = _seasonName(kSeasonStartDay + cur * kSeasonDaysPerStep);
+    final after = _seasonName(kSeasonStartDay + next * kSeasonDaysPerStep);
+    if (before != after && !kSeasonByCalendar) {
+      const msg = {
+        'spring': 'بهارِ جادوییِ نقشه‌ات شروع شد 🌸',
+        'summer': 'تابستانِ پرپشتِ نقشه‌ات رسید ☀️',
+        'autumn': 'پاییزِ طلاییِ نقشه‌ات رسید 🍂',
+        'winter': 'زمستانِ برفیِ نقشه رسید ❄️ با پیشرفتِ بعدی دوباره بهار می‌شود',
+      };
+      _toast?.call(msg[after] ?? '');
+    }
   }
 
   static bool _awaken() {
@@ -184,7 +231,9 @@ class MapSpirits {
 
   /// یک تمرینِ «شناخت خود» انجام شد
   static void onSelfKnowledge() {
-    if (_freeOne(by: 'self')) _changed?.call();
+    _freeOne(by: 'self');
+    _bumpSeason();
+    _changed?.call();
   }
 
   /// تایمرِ یک شاخه تمام شد
@@ -370,10 +419,17 @@ class MapSpirits {
     final life = (s.extra['gratLife'] as num?)?.toInt() ?? 0;
     final lifeAt = (s.extra['gratLifeAt'] as num?)?.toInt() ?? 0;
     final now = _nowMs();
-    if (now ~/ 30000 != _ssStamp) {
-      _ssStamp = now ~/ 30000;
-      _ss = _seasonCalc();
-    }
+    // فصلِ جادوییِ شخصی: از شمارنده‌ی پیشرفت (با گذارِ نرم بعد از هر پیشرفت)
+    final pts = (s.extra['magicPts'] as num?)?.toInt() ??
+        (life + ((s.extra['actLife'] as num?)?.toInt() ?? 0));
+    final ptsAt = (s.extra['magicAt'] as num?)?.toInt() ?? 0;
+    final kStep =
+        ptsAt > 0 ? _smooth((now - ptsAt) / kSeasonStepMs.toDouble()) : 1.0;
+    final magicDay = kSeasonStartDay +
+        (pts <= 0
+            ? 0.0
+            : ((pts - 1) * kSeasonDaysPerStep + kSeasonDaysPerStep * kStep));
+    _ss = _seasonCalc(magicDay % 365);
     final me = Offset(s.me.x, s.me.y);
     final meR = s.me.radius;
     final z = zoom <= 0 ? 1.0 : zoom;
@@ -700,17 +756,19 @@ class MapSpirits {
   // همه‌چیز آهسته و پیوسته عوض می‌شود (نه یک‌دفعه): برگِ بهاری کم‌کم پرپشت،
   // پاییز کم‌کم زرد ← نارنجی ← قهوه‌ای و ریزش، زمستان لخت و برفی.
 
-  static _Season _seasonCalc() {
-    int dy;
+  static _Season _seasonCalc(double magicDay) {
+    double d;
     if (kSeasonDebugDay >= 0) {
-      dy = kSeasonDebugDay % 365;
-    } else {
+      d = (kSeasonDebugDay % 365).toDouble();
+    } else if (kSeasonByCalendar) {
       final n = DateTime.now();
       final j = toJalaali(n.year, n.month, n.day);
-      dy = (j.jm <= 6 ? (j.jm - 1) * 31 : 186 + (j.jm - 7) * 30) + j.jd - 1;
-      dy = dy.clamp(0, 364).toInt();
+      final dy =
+          (j.jm <= 6 ? (j.jm - 1) * 31 : 186 + (j.jm - 7) * 30) + j.jd - 1;
+      d = dy.clamp(0, 364).toDouble();
+    } else {
+      d = magicDay.clamp(0.0, 364.999).toDouble();
     }
-    final d = dy.toDouble();
     double sm(double a, double b, double x) => _smooth((x - a) / (b - a));
     double leaf;
     double autumn = 0;
