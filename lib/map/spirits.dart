@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/map_models.dart';
 import '../services/real_weather.dart';
+import 'geometry.dart' as geo;
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
 
@@ -63,7 +64,7 @@ class _Spot {
   _Spot(this.off, this.kind, this.size, this.spring, this.dist, this.key);
   final Offset off;
   final int kind;
-  final bool spring;
+  bool spring;
   final double size, dist, key;
   int rank = 0;
 }
@@ -157,6 +158,7 @@ class MapSpirits {
     s.extra['actLife'] = n + 1;
     s.extra['actLifeAt'] = now;
     final me = Offset(s.me.x, s.me.y);
+    _syncAnchors(s);
     final spots = _aSpots(me);
     final dist = spots.isEmpty ? 0.0 : _aRankDist[math.min(n, spots.length - 1)];
     _aRipples.add(_Ripple(now, dist + 170));
@@ -177,6 +179,7 @@ class MapSpirits {
     s.extra['gratLife'] = n + 1;
     s.extra['gratLifeAt'] = now;
     final me = Offset(s.me.x, s.me.y);
+    _syncAnchors(s);
     final spots = _spots(me);
     final dist = spots.isEmpty ? 0.0 : _rankDist[math.min(n, spots.length - 1)];
     _ripples.add(_Ripple(now, dist + 170));
@@ -239,51 +242,139 @@ class MapSpirits {
 
   // ───────────────────────── جایگاهِ درخت‌ها و چشمه‌ها ─────────────────────────
 
-  // ───── استخرِ جایگاه‌ها: درخت و بوته‌ی خشکیده‌ی پراکنده در کلِ بیابان ─────
-  // شبکه‌ی جابه‌جاشده (jittered grid) = پراکنده و طبیعی، نه خوشه‌ای. هر جایگاه
-  // یک نوعِ ثابت دارد؛ ترتیبِ بیدارشدن تصادفی ولی نزدیک‌تر به «من» محتمل‌تر است.
-  static const double _cell = 170, _inner = 190, _outer = 2300;
+  // ───── استخرِ جایگاه‌ها: درخت و بوته‌ی خشکیده، اول کنارِ هدف‌ها و شاخه‌ها ─────
+  // شبکه‌ی جابه‌جاشده (jittered grid) روی مختصاتِ دنیا = پراکنده و طبیعی. هر جایگاه
+  // یک نوعِ ثابت دارد. ترتیبِ بیدارشدن: اول اطرافِ هدف‌ها، تنه‌ها و شاخه‌ها (با کمی
+  // تصادف تا یکنواخت نباشد)، بعد کم‌کم بقیه‌ی بیابان.
+  static const double _cell = 170, _inner = 190, _reach = 1500;
   static List<_Spot>? _pool;
   static List<double> _rankDist = const [];
   static double _poolX = double.nan, _poolY = double.nan;
+
+  // لنگرها: «من»، مرکزِ هدف/حلقه‌ها و نقاطِ تنه‌ی هرکدام (+ شعاعِ ممنوعه دورِ هدف)
+  static List<Offset> _anchors = const [];
+  static List<Offset> _trunkPts = const [];
+  static List<Offset> _hostPts = const [];
+  static List<double> _hostR = const [];
+  static int _anchorSig = -1;
+
+  static void _syncAnchors(MapState s) {
+    var sig = ((s.me.x * 10).round() * 31 + (s.me.y * 10).round()) & 0x3fffffff;
+    for (final h in <MapHost>[...s.goals, ...s.rings]) {
+      sig = (sig * 31 + (h.x * 10).round()) & 0x3fffffff;
+      sig = (sig * 31 + (h.y * 10).round()) & 0x3fffffff;
+    }
+    if (sig == _anchorSig) return;
+    _anchorSig = sig;
+    final anchors = <Offset>[Offset(s.me.x, s.me.y)];
+    final trunk = <Offset>[];
+    final hp = <Offset>[];
+    final hr = <double>[];
+    for (final h in <MapHost>[...s.goals, ...s.rings]) {
+      final c = Offset(h.x, h.y);
+      anchors.add(c);
+      hp.add(c);
+      hr.add((h.radius <= 0 ? 30.0 : h.radius) + 150);
+      final cp = geo.trunkControlPoints(h, s.me);
+      for (var i = 0; i <= 24; i++) {
+        final q = cp.at(i / 24);
+        trunk.add(q);
+        if (i % 4 == 0) anchors.add(q);
+      }
+    }
+    _anchors = anchors;
+    _trunkPts = trunk;
+    _hostPts = hp;
+    _hostR = hr;
+    _pool = null;
+    _aPool = null;
+  }
+
+  /// کاندیدهای یک استخر: (جایگاه نسبت به «من»، seed، کلیدِ ترتیبِ بیدارشدن)
+  static List<(Offset, int, double)> _candidates(
+      Offset me, int mx, int my, int add, double keep, double shift) {
+    final out = <(Offset, int, double)>[];
+    if (_anchors.isEmpty) return out;
+    var minX = double.infinity, minY = double.infinity;
+    var maxX = -double.infinity, maxY = -double.infinity;
+    for (final a in _anchors) {
+      minX = math.min(minX, a.dx);
+      maxX = math.max(maxX, a.dx);
+      minY = math.min(minY, a.dy);
+      maxY = math.max(maxY, a.dy);
+    }
+    final cy = _cell * 0.82;
+    final ix0 = ((minX - _reach) / _cell).floor() - 1;
+    final ix1 = ((maxX + _reach) / _cell).ceil() + 1;
+    final iy0 = ((minY - _reach) / cy).floor() - 1;
+    final iy1 = ((maxY + _reach) / cy).ceil() + 1;
+    final total = (ix1 - ix0 + 1) * (iy1 - iy0 + 1);
+    final stride = total > 60000 ? math.sqrt(total / 60000).ceil() : 1;
+    for (var iy = iy0; iy <= iy1; iy += stride) {
+      for (var ix = ix0; ix <= ix1; ix += stride) {
+        final sd = ix * mx + iy * my + add;
+        if (_h(sd, 1) > keep) continue;
+        final w = Offset(
+            (ix + 0.5 + (_h(sd, 2) - 0.5) * 0.9) * _cell + shift,
+            (iy + 0.5 + (_h(sd, 3) - 0.5) * 0.9) * cy + shift * 0.8);
+        var nd = double.infinity;
+        for (final a in _anchors) {
+          final d = (a - w).distance;
+          if (d < nd) nd = d;
+        }
+        if (nd > _reach) continue;
+        if ((w - me).distance < _inner) continue;
+        // روی جاده‌ی تنه و دورِ خودِ هدف درخت نمی‌روید
+        var bad = false;
+        for (var i = 0; i < _hostPts.length; i++) {
+          if ((_hostPts[i] - w).distance < _hostR[i]) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        for (final q in _trunkPts) {
+          if ((q - w).distance < 46) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        out.add((w - me, sd, nd / 650.0 + _h(sd, 7) * 0.55));
+      }
+    }
+    return out;
+  }
 
   static List<_Spot> _spots(Offset me) {
     final c = _pool;
     if (c != null && _poolX == me.dx && _poolY == me.dy) return c;
     _bigCount.clear();
     final out = <_Spot>[];
-    const n = 14;
-    for (var iy = -n; iy <= n; iy++) {
-      for (var ix = -n; ix <= n; ix++) {
-        final sd = ix * 131 + iy * 7919;
-        if (_h(sd, 1) > 0.66) continue;
-        final ox = (ix + 0.5 + (_h(sd, 2) - 0.5) * 0.9) * _cell;
-        final oy = (iy + 0.5 + (_h(sd, 3) - 0.5) * 0.9) * _cell * 0.82;
-        final off = Offset(ox, oy);
-        final d = off.distance;
-        if (d < _inner || d > _outer) continue;
-        final r = _h(sd, 4);
-        var kind = r < 0.20
-            ? 0 // کاج/سرو
-            : r < 0.42
-                ? 1 // چنار/بلوط
-                : r < 0.56
-                    ? 2 // نخل
-                    : r < 0.76
-                        ? 3 // بادام/شکوفه
-                        : r < 0.88
-                            ? 4 // کاکتوس
-                            : 5; // بوته‌ی خار
-        kind = _capBig(kind, off, sd);
-        // ترتیبِ بیدارشدن کاملاً تصادفی است: درخت‌ها در همه‌جای نقشه سبز می‌شوند
-        out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, _h(sd, 5) < 0.07, d,
-            _h(sd, 7)));
-      }
+    for (final cd in _candidates(me, 131, 7919, 0, 0.66, 0.0)) {
+      final off = cd.$1, sd = cd.$2;
+      final r = _h(sd, 4);
+      var kind = r < 0.20
+          ? 0 // کاج/سرو
+          : r < 0.42
+              ? 1 // چنار/بلوط
+              : r < 0.56
+                  ? 2 // نخل
+                  : r < 0.76
+                      ? 3 // بادام/شکوفه
+                      : r < 0.88
+                          ? 4 // کاکتوس
+                          : 5; // بوته‌ی خار
+      kind = _capBig(kind, off, sd);
+      out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, off.distance, cd.$3));
     }
     final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
     _rankDist = [for (final sp in byKey) sp.dist];
     for (var i = 0; i < byKey.length; i++) {
-      byKey[i].rank = i;
+      final sp = byKey[i];
+      sp.rank = i;
+      // چشمه‌ی خشک: چندتا از همان اولین جایگاه‌هایِ کنارِ هدف‌ها، بقیه پراکنده
+      sp.spring = (i < 40 && i % 8 == 2) || (i >= 40 && _h(i * 17 + 5, 5) < 0.06);
     }
     out.sort((a, b) => a.off.dy.compareTo(b.off.dy)); // رسم از بالا به پایین
     _pool = out;
@@ -303,46 +394,36 @@ class MapSpirits {
     if (c != null && _aPoolX == me.dx && _aPoolY == me.dy) return c;
     final grat = _spots(me);
     final out = <_Spot>[];
-    const n = 14;
-    for (var iy = -n; iy <= n; iy++) {
-      for (var ix = -n; ix <= n; ix++) {
-        final sd = ix * 173 + iy * 6151 + 977;
-        if (_h(sd, 1) > 0.64) continue;
-        final ox = (ix + 0.5 + (_h(sd, 2) - 0.5) * 0.9) * _cell + _cell * 0.37;
-        final oy = (iy + 0.5 + (_h(sd, 3) - 0.5) * 0.9) * _cell * 0.82 +
-            _cell * 0.3;
-        final off = Offset(ox, oy);
-        final d = off.distance;
-        if (d < _inner || d > _outer) continue;
-        // با درخت‌های استخرِ شکرگزاری روی هم نیفتد
-        var clash = false;
-        for (final o in grat) {
-          if ((o.off - off).distance < 70) {
-            clash = true;
-            break;
-          }
+    for (final cd in _candidates(me, 173, 6151, 977, 0.64, _cell * 0.37)) {
+      final off = cd.$1, sd = cd.$2;
+      // با درخت‌های استخرِ شکرگزاری روی هم نیفتد
+      var clash = false;
+      for (final o in grat) {
+        if ((o.off - off).distance < 70) {
+          clash = true;
+          break;
         }
-        if (clash) continue;
-        final r = _h(sd, 4);
-        // آمیزه‌ی تصادفی: درخت، شکوفه، کاج، نخل، کاکتوس، خار، بوته‌ی گل، بوته
-        var kind = r < 0.20
-            ? 1 // چنار/بلوط
-            : r < 0.32
-                ? 3 // درختِ شکوفه
-                : r < 0.40
-                    ? 0 // کاج/سرو
-                    : r < 0.46
-                        ? 2 // نخل
-                        : r < 0.62
-                            ? 4 // کاکتوس (گل می‌دهد)
-                            : r < 0.74
-                                ? 5 // بوته‌ی خار
-                                : r < 0.88
-                                    ? 6 // بوته‌ی گل: غنچه ← گل
-                                    : 7; // بوته‌ی سبز
-        kind = _capBig(kind, off, sd);
-        out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, d, _h(sd, 7)));
       }
+      if (clash) continue;
+      final r = _h(sd, 4);
+      // آمیزه‌ی تصادفی: درخت، شکوفه، کاج، نخل، کاکتوس، خار، بوته‌ی گل، بوته
+      var kind = r < 0.20
+          ? 1 // چنار/بلوط
+          : r < 0.32
+              ? 3 // درختِ شکوفه
+              : r < 0.40
+                  ? 0 // کاج/سرو
+                  : r < 0.46
+                      ? 2 // نخل
+                      : r < 0.62
+                          ? 4 // کاکتوس (گل می‌دهد)
+                          : r < 0.74
+                              ? 5 // بوته‌ی خار
+                              : r < 0.88
+                                  ? 6 // بوته‌ی گل: غنچه ← گل
+                                  : 7; // بوته‌ی سبز
+      kind = _capBig(kind, off, sd);
+      out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, off.distance, cd.$3));
     }
     final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
     _aRankDist = [for (final sp in byKey) sp.dist];
@@ -378,6 +459,7 @@ class MapSpirits {
     _weatherStep(t);
     _ss = _Season(1, 0, 0.4, 1, _gSnow, 0, 1);
     final me = Offset(s.me.x, s.me.y);
+    _syncAnchors(s);
     final meR = s.me.radius;
     final z = zoom <= 0 ? 1.0 : zoom;
 
@@ -760,8 +842,9 @@ class MapSpirits {
   /// هر لکه در دوره‌های تصادفی پدید می‌آید/محو می‌شود.
   static void _paintWeatherGround(
       Canvas canvas, Rect view, double z, double t, bool dark) {
-    final sn = _gSnow, wet = _gWet;
-    if (sn < 0.02 && wet < 0.02) return;
+    // زمینِ خیس/گودالِ باران حذف شد (شلوغ و زشت بود)؛ فقط برف می‌نشیند
+    final sn = _gSnow;
+    if (sn < 0.02) return;
     if (sn > 0.02) {
       canvas.drawRect(
           view,
@@ -769,22 +852,12 @@ class MapSpirits {
             ..color = (dark ? const Color(0xFFDDE6F5) : const Color(0xFFFFFFFF))
                 .withValues(alpha: 0.26 * sn));
     }
-    if (wet > 0.02) {
-      canvas.drawRect(
-          view,
-          Paint()
-            ..color = (dark ? const Color(0xFF0B1630) : const Color(0xFF4A6A94))
-                .withValues(alpha: 0.10 * wet));
-    }
     if (z < 0.12) return;
     const cell = 110.0;
     final x0 = (view.left / cell).floor(), x1 = (view.right / cell).floor();
     final y0 = (view.top / cell).floor(), y1 = (view.bottom / cell).floor();
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 500) return;
     final pa = Paint();
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
     for (var cx = x0; cx <= x1; cx++) {
       for (var cy = y0; cy <= y1; cy++) {
         final key = cx * 7919 + cy * 104729;
@@ -810,23 +883,6 @@ class MapSpirits {
                 pa..color = c.withValues(alpha: 0.30 * a));
             canvas.drawOval(Rect.fromCenter(center: p, width: w, height: w * 0.42),
                 pa..color = c.withValues(alpha: 0.85 * a));
-          }
-        }
-        if (wet > 0.02) {
-          final a = _smooth((wet * 1.1 - roll(87)) / 0.3);
-          if (a > 0.02) {
-            final c = dark ? const Color(0xFF8FB0E0) : const Color(0xFF5E86BD);
-            canvas.drawOval(Rect.fromCenter(center: p, width: w * 0.9, height: w * 0.3),
-                pa..color = c.withValues(alpha: 0.26 * a));
-            if (_wRain > 0.1) {
-              final ph = (t * 0.9 + _h(key, 88) * 3) % 1.0;
-              ring.color = (dark ? const Color(0xFFDCE8FF) : const Color(0xFFFFFFFF))
-                  .withValues(alpha: 0.5 * (1 - ph) * a);
-              canvas.drawOval(
-                  Rect.fromCenter(
-                      center: p, width: (6 + 16 * ph) * 2, height: (3 + 8 * ph) * 2),
-                  ring);
-            }
           }
         }
       }
