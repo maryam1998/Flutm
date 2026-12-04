@@ -71,7 +71,7 @@ final Map<String, double> _arriveAt = {};
 
 /// مکثِ پاها روی آیکونِ هدف و مدتِ کلِ جشن (ثانیه)
 const double _kArriveHold = 5.0;
-const double _kCelebrateDur = 5.0;
+const double _kCelebrateDur = 8.2;
 
 /// کلیدِ روزهای انجام‌شده‌ی یک شاخه (تیک، متن، زمان یا ثبتِ ساعت)؛ قدیمی ← تازه
 List<String> actionDoneDays(ActionNode a) {
@@ -177,9 +177,27 @@ class _WalkerRt {
   double? seenManual; // آخرین walkerPos/footPos دیده‌شده؛ برای تشخیص کشیدنِ دستی
   double holdLeft = 0; // ثانیه‌های باقی‌مانده از مکثِ «رسیدن به هدف»
   bool passed = false; // در همین رفتِ جاری جشن اجرا شده؟ (با برگشت دوباره فعال می‌شود)
+  Offset? lastDust; // آخرین نقطه‌ای که ذره‌ی ردِ پا از آن ساخته شد
+  bool dustSide = false; // چپ/راستِ نوبتی مثل قدم‌ها
 }
 
 final Map<String, _WalkerRt> _walkerRt = {};
+
+/// ذره‌ی غبارِ طلاییِ ردِ پا؛ بعد از [_kDustLife] ثانیه از لیست حذف می‌شود
+class _Dust {
+  _Dust(this.p, this.born, this.kind, this.sz, this.tw, this.vx, this.vy,
+      this.warm);
+  final Offset p;
+  final double born;
+  final int kind; // ۰ = ستاره‌ی ریز، ۱ = نقطه‌ی درخشان، ۲ = غبار
+  final double sz, tw, vx, vy;
+  final bool warm;
+}
+
+const double _kDustLife = 2.4;
+const int _kDustMax = 70; // سقفِ ذرات برای هر قدم‌زن (جلوگیری از لَگ)
+final Map<String, List<_Dust>> _dust = {};
+final math.Random _dustRnd = math.Random();
 
 /// نمای ۳بعدیِ راه‌رفتن: جا و جهتِ پای انیمیشنی را دوربینِ همان نما تعیین می‌کند
 /// تا پاهای روی نقشه دقیقاً با نمای راه‌رفتن هماهنگ حرکت کنند.
@@ -1432,11 +1450,13 @@ class MapPainter extends CustomPainter {
     final tail = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
+    // زمانِ فشفشه ۰٫۶ برابر کند می‌شود تا حرکت آرام و طبیعی باشد
+    final fel = el * 0.6;
     for (var f = 0; f < nRock; f++) {
       final riseDur = 0.9 + rnd(f, 93) * 0.4; // مدتِ بالا رفتنِ موشک
       final nSpark = 26 + (rnd(f, 94) * 18).floor(); // جرقه‌های هر گل
       final bigK = 0.75 + rnd(f, 95) * 0.6; // اندازه‌ی گل
-      final tf = el - startAt[f];
+      final tf = fel - startAt[f];
       if (tf <= 0) continue;
       final rise = skyPx * (0.55 + rnd(f, 11) * 0.45) * w; // تا اوجِ آسمان (ماه و ستاره)
       final dirUp = Offset(lean[f], -1.0);
@@ -3694,6 +3714,77 @@ class MapPainter extends CustomPainter {
     ));
   }
 
+  /// دنباله‌ی نورانی: با هر قدم چند ذره‌ی درخشان کنارِ مسیر ساخته می‌شود، آرام
+  /// بالا می‌رود و ظرف ~۲٫۴ ثانیه محو و از لیست حذف می‌شود.
+  void _walkerDust(Canvas canvas, _Curve cp, _WalkerRt st, String key,
+      double bodyT, double dir, double footGap, double baseSize, Color col,
+      bool emit) {
+    final list = _dust.putIfAbsent(key, () => <_Dust>[]);
+    final now = _t;
+    list.removeWhere((d) => now - d.born > _kDustLife || now < d.born);
+    if (emit) {
+      final t0 = (bodyT - dir * footGap * 0.6).clamp(0.02, 0.98).toDouble();
+      final p0 = cp.at(t0);
+      final last = st.lastDust;
+      if (last == null || (p0 - last).distance > baseSize * 0.6) {
+        st.lastDust = p0;
+        st.dustSide = !st.dustSide;
+        final ang = cp.tangent(t0);
+        final nx = -math.sin(ang), ny = math.cos(ang);
+        final side = st.dustSide ? 1.0 : -1.0;
+        for (var i = 0; i < 3; i++) {
+          final off = (i == 0
+                  ? side * 0.38
+                  : (_dustRnd.nextDouble() - 0.5) * 1.3) *
+              baseSize;
+          final along = (_dustRnd.nextDouble() - 0.5) * baseSize * 0.5;
+          final pos = Offset(p0.dx + nx * off + math.cos(ang) * along,
+              p0.dy + ny * off + math.sin(ang) * along);
+          list.add(_Dust(
+              pos,
+              now,
+              i == 0 ? 0 : (i == 1 ? 1 : 2),
+              baseSize * (i == 0 ? 0.12 : (i == 1 ? 0.085 : 0.055)),
+              _dustRnd.nextDouble() * 6.28,
+              (_dustRnd.nextDouble() - 0.5) * baseSize * 0.5,
+              (_dustRnd.nextDouble() - 0.5) * baseSize * 0.2,
+              _dustRnd.nextDouble() < 0.75));
+        }
+        while (list.length > _kDustMax) {
+          list.removeAt(0);
+        }
+      }
+    }
+    if (list.isEmpty) return;
+    final gold = const Color(0xFFFFD86B);
+    final pale = const Color(0xFFFFF3C9);
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    for (final d in list) {
+      final a = ((now - d.born) / _kDustLife).clamp(0.0, 1.0).toDouble();
+      final fadeIn = (a / 0.08).clamp(0.0, 1.0).toDouble();
+      final fadeOut = math.pow(1 - a, 1.6).toDouble();
+      final tw = 0.65 + 0.35 * math.sin(now * 6 + d.tw);
+      final op = (fadeIn * fadeOut * tw * 0.8).clamp(0.0, 1.0).toDouble();
+      if (op < 0.01) continue;
+      final pos = d.p + Offset(d.vx * a, d.vy * a - baseSize * 0.35 * a);
+      final c = d.warm ? Color.lerp(gold, col, 0.2)! : pale;
+      canvas.drawCircle(
+          pos, d.sz * 2.6, paint..color = c.withValues(alpha: op * 0.18));
+      canvas.drawCircle(
+          pos, d.sz * 0.75, paint..color = c.withValues(alpha: op * 0.85));
+      if (d.kind == 0) {
+        final L = d.sz * 2.4;
+        paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = d.sz * 0.28
+          ..color = pale.withValues(alpha: op * 0.7);
+        canvas.drawLine(pos - Offset(L, 0), pos + Offset(L, 0), paint);
+        canvas.drawLine(pos - Offset(0, L), pos + Offset(0, L), paint);
+        paint.style = PaintingStyle.fill;
+      }
+    }
+  }
+
   void _walkerCore(
     Canvas canvas,
     _Curve cp,
@@ -3851,7 +3942,14 @@ class MapPainter extends CustomPainter {
         leftSwinging ? 0.0 : math.sin(swingPhase * math.pi) * maxLift;
 
     // ─── دنباله (پشت سر، نسبت به جهت حرکت) ───
-    for (var i = 1; i <= trailCount && bloomId == null; i++) {
+    // قدم‌زنِ هدف: به‌جای پاهای شبح‌گونه، غبارِ طلایی و ستاره‌های ریز به‌جا می‌ماند
+    if (hitType == 'walker' && bloomId == null) {
+      _walkerDust(canvas, cp, st, hitId, bodyT, dir, footGap, baseSize, col,
+          playing && st.holdLeft <= 0);
+    }
+    for (var i = 1;
+        i <= trailCount && bloomId == null && hitType != 'walker';
+        i++) {
       final trailT = (bodyT - dir * i * stepLen).clamp(0.02, 0.98);
       if (trailT < tMin - 0.001 || trailT > tMax + 0.001) continue;
       final trailSize = baseSize * math.max(0.2, 0.5 - i * 0.06);
