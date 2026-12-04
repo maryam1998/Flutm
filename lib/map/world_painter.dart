@@ -27,6 +27,9 @@ const bool kShowGoalAsphalt = false;
 /// (جاده، ماشین، چراغ، پل و تونل دیگر ساخته نمی‌شوند).
 const bool kShowTownRoads = false;
 
+/// لکه‌های سبزِ نرمِ مصنوعی دورِ «من» و جاده‌ها؛ false = حذف (سبزی فقط با بوته و چمنِ واقعی)
+const bool kGreenGlowBlobs = false;
+
 /// بیشینه‌ی جاده‌های آبادی (کم، تا نقشه شلوغ نشود) و تعداد تمرینی که هر کدام را
 /// شروع می‌کند؛ بعد از شروع با هر تمرین کمی بلندتر می‌شود
 const List<int> kTownRoadStart = [3, 10, 20, 32];
@@ -798,6 +801,7 @@ class WorldLayer {
 
   static void _blob(Canvas c, Rect vv, Offset ce, double r, double k,
       bool deep, bool dark) {
+    if (!kGreenGlowBlobs) return;
     if (r < 4 || k <= 0.02) return;
     if (!vv.overlaps(Rect.fromCircle(center: ce, radius: r))) return;
     final level = (k * 8).ceil().clamp(1, 8).toInt();

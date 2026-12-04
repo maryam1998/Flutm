@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/map_models.dart';
-import '../models/jalali.dart' show toJalaali;
+import '../services/real_weather.dart';
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
 
@@ -40,25 +40,7 @@ MonsterKind? monsterKindOf(String? id) {
   return null;
 }
 
-/// برای آزمایشِ فصل‌ها: روزِ سال (۰ = اول فروردین … ۳۶۴ = آخر اسفند)؛ -۱ = تاریخِ گوشی
-const int kSeasonDebugDay = -1;
-
-/// false = «فصلِ جادوییِ شخصی»: فصل با پیشرفتِ خودِ کاربر جلو می‌رود (شکرگزاری،
-/// تمرین، بازی فراوانی، سناریونویسی، انجامِ کار…) نه با تقویم؛ پس نتیجه سریع است.
-/// true = فصلِ واقعیِ تقویم (کند).
-const bool kSeasonByCalendar = false;
-
-/// هر پیشرفت فصل را این‌قدر «روز» جلو می‌برد (سال = ۳۶۵ روز ← حدودِ ۲۶ پیشرفت
-/// برای یک چرخه‌ی کامل بهار ← تابستان ← پاییز ← زمستان)
-const double kSeasonDaysPerStep = 14.0;
-
-/// شروعِ چرخه: اواخرِ فروردین (برگ‌های بهاری باز شده‌اند)؛ پس اولین درخت با برگ می‌روید
-const double kSeasonStartDay = 18.0;
-
-/// مدتِ گذارِ نرمِ فصل بعد از هر پیشرفت (میلی‌ثانیه)
-const int kSeasonStepMs = 3500;
-
-/// وضعیتِ فصل (همه‌ی مقدارها ۰ تا ۱ و پیوسته‌اند)
+/// وضعیتِ جلوه‌های طبیعت (همه‌ی مقدارها ۰ تا ۱ و پیوسته‌اند؛ دیگر فصل نداریم)
 class _Season {
   const _Season(this.leaf, this.autumn, this.summer, this.bloom, this.snow,
       this.ground, this.flowers);
@@ -105,8 +87,8 @@ class MapSpirits {
   /// تعدادِ شکوفه‌های درختِ جاری (از «پیشرفت» می‌آید؛ قبلِ هر رسم تنظیم می‌شود)
   static int _bloomN = 0;
 
-  /// فصلِ جاری (از تاریخِ گوشی)؛ هر ۳۰ ثانیه یک‌بار دوباره محاسبه می‌شود
-  static _Season _ss = _seasonCalc(0);
+  /// جلوه‌های جاری (وابسته به هواشناسیِ واقعیِ کاربر)
+  static _Season _ss = const _Season(1, 0, 0.4, 1, 0, 0, 1);
 
   /// حداکثر درختِ بزرگ در هر ناحیه (۶۴۰×۶۴۰)؛ بقیه کوچک‌اند (بوته، گل، کاکتوس…)
   static const int _maxBigPerRegion = 3;
@@ -183,35 +165,8 @@ class MapSpirits {
     _changed?.call();
   }
 
-  static String _seasonName(double day) {
-    final d = day % 365;
-    return d < 93 ? 'spring' : (d < 186 ? 'summer' : (d < 276 ? 'autumn' : 'winter'));
-  }
-
-  /// هر پیشرفت (شکرگزاری، تمرین، بازی فراوانی، سناریو، انجامِ کار…) فصلِ جادوییِ
-  /// نقشه را کمی جلو می‌برد؛ با رسیدنِ فصلِ تازه یک پیامِ کوتاه می‌آید.
-  static void _bumpSeason() {
-    final get = _state;
-    if (get == null) return;
-    final s = get();
-    final cur = (s.extra['magicPts'] as num?)?.toInt() ??
-        ((s.extra['gratLife'] as num?)?.toInt() ?? 0) +
-            ((s.extra['actLife'] as num?)?.toInt() ?? 0);
-    final next = cur + 1;
-    s.extra['magicPts'] = next;
-    s.extra['magicAt'] = _nowMs();
-    final before = _seasonName(kSeasonStartDay + cur * kSeasonDaysPerStep);
-    final after = _seasonName(kSeasonStartDay + next * kSeasonDaysPerStep);
-    if (before != after && !kSeasonByCalendar) {
-      const msg = {
-        'spring': 'بهارِ جادوییِ نقشه‌ات شروع شد 🌸',
-        'summer': 'تابستانِ پرپشتِ نقشه‌ات رسید ☀️',
-        'autumn': 'پاییزِ طلاییِ نقشه‌ات رسید 🍂',
-        'winter': 'زمستانِ برفیِ نقشه رسید ❄️ با پیشرفتِ بعدی دوباره بهار می‌شود',
-      };
-      _toast?.call(msg[after] ?? '');
-    }
-  }
+  /// فصل‌ها حذف شده‌اند؛ پیامِ تغییرِ فصل هم دیگر نمی‌آید.
+  static void _bumpSeason() {}
 
   static bool _awaken() {
     final get = _state;
@@ -287,7 +242,7 @@ class MapSpirits {
   // ───── استخرِ جایگاه‌ها: درخت و بوته‌ی خشکیده‌ی پراکنده در کلِ بیابان ─────
   // شبکه‌ی جابه‌جاشده (jittered grid) = پراکنده و طبیعی، نه خوشه‌ای. هر جایگاه
   // یک نوعِ ثابت دارد؛ ترتیبِ بیدارشدن تصادفی ولی نزدیک‌تر به «من» محتمل‌تر است.
-  static const double _cell = 170, _inner = 190, _outer = 1500;
+  static const double _cell = 170, _inner = 190, _outer = 2300;
   static List<_Spot>? _pool;
   static List<double> _rankDist = const [];
   static double _poolX = double.nan, _poolY = double.nan;
@@ -297,7 +252,7 @@ class MapSpirits {
     if (c != null && _poolX == me.dx && _poolY == me.dy) return c;
     _bigCount.clear();
     final out = <_Spot>[];
-    const n = 9;
+    const n = 14;
     for (var iy = -n; iy <= n; iy++) {
       for (var ix = -n; ix <= n; ix++) {
         final sd = ix * 131 + iy * 7919;
@@ -320,8 +275,9 @@ class MapSpirits {
                             ? 4 // کاکتوس
                             : 5; // بوته‌ی خار
         kind = _capBig(kind, off, sd);
+        // ترتیبِ بیدارشدن کاملاً تصادفی است: درخت‌ها در همه‌جای نقشه سبز می‌شوند
         out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, _h(sd, 5) < 0.07, d,
-            d * (0.4 + 1.2 * _h(sd, 7))));
+            _h(sd, 7)));
       }
     }
     final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
@@ -347,7 +303,7 @@ class MapSpirits {
     if (c != null && _aPoolX == me.dx && _aPoolY == me.dy) return c;
     final grat = _spots(me);
     final out = <_Spot>[];
-    const n = 9;
+    const n = 14;
     for (var iy = -n; iy <= n; iy++) {
       for (var ix = -n; ix <= n; ix++) {
         final sd = ix * 173 + iy * 6151 + 977;
@@ -385,8 +341,7 @@ class MapSpirits {
                                     ? 6 // بوته‌ی گل: غنچه ← گل
                                     : 7; // بوته‌ی سبز
         kind = _capBig(kind, off, sd);
-        out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, d,
-            d * (0.4 + 1.2 * _h(sd, 7))));
+        out.add(_Spot(off, kind, 0.85 + _h(sd, 6) * 0.45, false, d, _h(sd, 7)));
       }
     }
     final byKey = List<_Spot>.of(out)..sort((a, b) => a.key.compareTo(b.key));
@@ -419,17 +374,9 @@ class MapSpirits {
     final life = (s.extra['gratLife'] as num?)?.toInt() ?? 0;
     final lifeAt = (s.extra['gratLifeAt'] as num?)?.toInt() ?? 0;
     final now = _nowMs();
-    // فصلِ جادوییِ شخصی: از شمارنده‌ی پیشرفت (با گذارِ نرم بعد از هر پیشرفت)
-    final pts = (s.extra['magicPts'] as num?)?.toInt() ??
-        (life + ((s.extra['actLife'] as num?)?.toInt() ?? 0));
-    final ptsAt = (s.extra['magicAt'] as num?)?.toInt() ?? 0;
-    final kStep =
-        ptsAt > 0 ? _smooth((now - ptsAt) / kSeasonStepMs.toDouble()) : 1.0;
-    final magicDay = kSeasonStartDay +
-        (pts <= 0
-            ? 0.0
-            : ((pts - 1) * kSeasonDaysPerStep + kSeasonDaysPerStep * kStep));
-    _ss = _seasonCalc(magicDay % 365);
+    // دنیای کوانتومی: هوای واقعیِ کاربر (برف/باران) نرم و آهسته روی زمین می‌نشیند
+    _weatherStep(t);
+    _ss = _Season(1, 0, 0.4, 1, _gSnow, 0, 1);
     final me = Offset(s.me.x, s.me.y);
     final meR = s.me.radius;
     final z = zoom <= 0 ? 1.0 : zoom;
@@ -440,10 +387,13 @@ class MapSpirits {
 
     // سایه‌ی ریز هم نباشد وقتی خیلی زوم‌اوت است
     final tiny = z < 0.07;
+    _paintWeatherGround(canvas, view, z, t, dark);
+    _paintGrass(canvas, view, z, t, dark,
+        life + ((s.extra['actLife'] as num?)?.toInt() ?? 0));
     if (!tiny) {
       final cull = view.inflate(90);
       // بیابان خالی شروع می‌شود: فقط چند درختِ خشکِ منتظر (کم‌کم بیشتر) + سبزها
-      final dryN = 6 + math.min(life, 24) ~/ 2;
+      final dryN = 4 + math.min(life, 18) ~/ 3;
       for (final sp in _spots(me)) {
         if (sp.rank >= life + dryN) continue;
         final p = me + sp.off;
@@ -469,7 +419,7 @@ class MapSpirits {
           }
         }
         final sz = sp.size * pulse;
-        _bloomN = math.max(0, life - sp.rank - 1);
+        _bloomN = math.max(0, ((life - sp.rank - 1) * _h(sp.rank, 111) * 0.8).floor());
         if (sp.spring) {
           _spring(canvas, p, sz, g, t, dark, sp.rank);
         } else {
@@ -480,7 +430,7 @@ class MapSpirits {
       // کارهای انجام‌شده: درخت/کاکتوس/بوته‌ی خشکیده‌ی دیگر که با هر کار سبز می‌شود
       final aLife = (s.extra['actLife'] as num?)?.toInt() ?? 0;
       final aLifeAt = (s.extra['actLifeAt'] as num?)?.toInt() ?? 0;
-      final aDry = 4 + math.min(aLife, 20) ~/ 2;
+      final aDry = 3 + math.min(aLife, 15) ~/ 3;
       for (final sp in _aSpots(me)) {
         if (sp.rank >= aLife + aDry) continue;
         final p = me + sp.off;
@@ -504,7 +454,7 @@ class MapSpirits {
           }
         }
         final sz = sp.size * pulse;
-        _bloomN = math.max(0, aLife - sp.rank - 1);
+        _bloomN = math.max(0, ((aLife - sp.rank - 1) * _h(sp.rank + 400, 111) * 0.8).floor());
         _drawSpot(canvas, p, sz, g, t, dark, sp, alive);
       }
     }
@@ -576,11 +526,10 @@ class MapSpirits {
   /// غلتان (باد گاهی بوته‌ی خشک را با خودش می‌برد) + خودِ گیاه
   static void _drawSpot(Canvas canvas, Offset p, double sz, double g, double t,
       bool dark, _Spot sp, bool alive) {
-    if ((sp.kind == 1 || sp.kind == 3) &&
-        alive &&
-        g >= 1.0 &&
-        _ss.ground > 0.02) {
-      _fallen(canvas, p, sz, t, sp.rank);
+    if ((sp.kind == 1 || sp.kind == 3) && alive && g >= 1.0) {
+      final q = _quantum(sp.rank, t);
+      final k = math.max(q.$2, q.$1 * 0.5);
+      if (k > 0.04) _fallen(canvas, p, sz, t, sp.rank, k);
     }
     if (sp.kind == 5 && g <= 0.0) {
       _dryThorn(canvas, p, sz, t, dark, sp.rank);
@@ -752,46 +701,216 @@ class MapSpirits {
     canvas.restore();
   }
 
-  // ───────────────────────── فصل‌ها (از تاریخِ گوشی، ماهِ شمسی) ─────────────────────────
-  // همه‌چیز آهسته و پیوسته عوض می‌شود (نه یک‌دفعه): برگِ بهاری کم‌کم پرپشت،
-  // پاییز کم‌کم زرد ← نارنجی ← قهوه‌ای و ریزش، زمستان لخت و برفی.
+  // ───────────────────────── دنیای کوانتومی + هواشناسی ─────────────────────────
+  // فصل نداریم. دنیا به هوای واقعیِ کاربر وصل است (برف ← زمینِ سفید، باران ← زمینِ
+  // خیس) و خودش هم گاهی پیش‌بینی‌ناپذیر «فرو می‌ریزد»: برگی زرد می‌شود، برگِ سبزی
+  // می‌ریزد، لکه‌ی برف یا گودالی پدید می‌آید و ناپدید می‌شود.
 
-  static _Season _seasonCalc(double magicDay) {
-    double d;
-    if (kSeasonDebugDay >= 0) {
-      d = (kSeasonDebugDay % 365).toDouble();
-    } else if (kSeasonByCalendar) {
-      final n = DateTime.now();
-      final j = toJalaali(n.year, n.month, n.day);
-      final dy =
-          (j.jm <= 6 ? (j.jm - 1) * 31 : 186 + (j.jm - 7) * 30) + j.jd - 1;
-      d = dy.clamp(0, 364).toDouble();
-    } else {
-      d = magicDay.clamp(0.0, 364.999).toDouble();
+  /// نمکِ هر اجرا؛ تا الگوها هر بار فرق کنند
+  static final int _salt = DateTime.now().millisecondsSinceEpoch % 9973;
+
+  static double _lastT = -1;
+  static double _wRain = 0, _wSnow = 0; // هوای همین لحظه (نرم‌شده)
+  static double _gSnow = 0, _gWet = 0; // برفِ نشسته و خیسیِ زمین
+
+  static void _weatherStep(double t) {
+    final w = RealWeather.now.value;
+    final tr = w?.rain ?? 0.0, ts = w?.snow ?? 0.0;
+    if (_lastT < 0) {
+      _wRain = tr;
+      _wSnow = ts;
+      _gSnow = ts > 0.05 ? ts : 0.0;
+      _gWet = tr > 0.05 ? tr : 0.0;
+      _lastT = t;
+      return;
     }
-    double sm(double a, double b, double x) => _smooth((x - a) / (b - a));
-    double leaf;
-    double autumn = 0;
-    if (d < 93) {
-      leaf = sm(0, 24, d); // فروردین تا خرداد: برگ‌ها کم‌کم باز می‌شوند
-    } else if (d < 186) {
-      leaf = 1; // تیر تا شهریور
-    } else if (d < 276) {
-      autumn = (d - 186) / 90; // مهر تا آذر
-      leaf = 1 - 0.8 * sm(0.45, 1.0, autumn);
+    final dt = (t - _lastT).clamp(0.0, 0.1).toDouble();
+    _lastT = t;
+    final k = math.min(1.0, dt * 0.4);
+    _wRain += (tr - _wRain) * k;
+    _wSnow += (ts - _wSnow) * k;
+    if (_wSnow > 0.05) {
+      _gSnow = math.min(1.0, _gSnow + _wSnow * dt * 0.04);
     } else {
-      autumn = 1;
-      leaf = 0.2 * (1 - sm(276, 300, d)); // دی به بعد: لخت
+      _gSnow = math.max(0.0, _gSnow - dt * (_wRain > 0.05 ? 0.01 : 0.004));
     }
-    final summer = d < 186 ? sm(60, 125, d) : 0.0;
-    final bloom = d < 93 ? sm(2, 16, d) * (1 - sm(62, 92, d)) : 0.0;
-    final snow = d >= 276 ? sm(276, 306, d) * (1 - sm(336, 362, d)) : 0.0;
-    final ground =
-        d < 40 ? 1 - sm(0, 40, d) : (d >= 200 ? sm(200, 265, d) : 0.0);
-    final flowers = d < 93
-        ? sm(4, 30, d)
-        : (d < 200 ? 1.0 : (d < 270 ? 1 - sm(200, 265, d) : 0.0));
-    return _Season(leaf, autumn, summer, bloom, snow, ground, flowers);
+    if (_wRain > 0.05) {
+      _gWet = math.min(1.0, _gWet + _wRain * dt * 0.08);
+    } else {
+      _gWet = math.max(0.0, _gWet - dt * 0.006);
+    }
+  }
+
+  /// حالتِ کوانتومیِ یک درخت در این لحظه: (زردشدنِ برگ، ریزشِ برگِ سبز) هر دو ۰..۱.
+  /// هر درخت دوره‌های تصادفیِ خودش را دارد؛ در هر دوره «قرعه» می‌خورد که اتفاقی
+  /// بیفتد یا نه (و کدام) و اتفاق نرم می‌آید و نرم می‌رود.
+  static (double, double) _quantum(int seed, double t) {
+    final per = 55.0 + _h(seed, 71) * 80.0;
+    final x = t + _h(seed, 72) * per + _salt * 0.37;
+    final ep = (x / per).floor();
+    final f = x / per - ep;
+    final r = _h(ep * 131 + seed * 7 + _salt, 73);
+    final e = _smooth(math.sin(math.pi * f));
+    // درخت‌ها همیشه سرسبزند؛ فقط گاهی چند برگِ سبز می‌ریزد
+    if (r < 0.28) return (0.0, e * 0.7);
+    return (0.0, 0.0);
+  }
+
+  /// لایه‌ی روی زمین: برفِ نشسته (لکه‌های سفید) و خیسی (تیره‌شدن، گودال، حلقه‌ی باران).
+  /// هر لکه در دوره‌های تصادفی پدید می‌آید/محو می‌شود.
+  static void _paintWeatherGround(
+      Canvas canvas, Rect view, double z, double t, bool dark) {
+    final sn = _gSnow, wet = _gWet;
+    if (sn < 0.02 && wet < 0.02) return;
+    if (sn > 0.02) {
+      canvas.drawRect(
+          view,
+          Paint()
+            ..color = (dark ? const Color(0xFFDDE6F5) : const Color(0xFFFFFFFF))
+                .withValues(alpha: 0.26 * sn));
+    }
+    if (wet > 0.02) {
+      canvas.drawRect(
+          view,
+          Paint()
+            ..color = (dark ? const Color(0xFF0B1630) : const Color(0xFF4A6A94))
+                .withValues(alpha: 0.10 * wet));
+    }
+    if (z < 0.12) return;
+    const cell = 110.0;
+    final x0 = (view.left / cell).floor(), x1 = (view.right / cell).floor();
+    final y0 = (view.top / cell).floor(), y1 = (view.bottom / cell).floor();
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 500) return;
+    final pa = Paint();
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    for (var cx = x0; cx <= x1; cx++) {
+      for (var cy = y0; cy <= y1; cy++) {
+        final key = cx * 7919 + cy * 104729;
+        final p = Offset((cx + _h(key, 81)) * cell, (cy + _h(key, 82)) * cell);
+        if (!view.inflate(40).contains(p)) continue;
+        if (WorldLayer.townRoadNear(p, 50)) continue;
+        final per = 25.0 + _h(key, 83) * 45.0;
+        final x = t + _h(key, 84) * per + _salt * 0.13;
+        final ep = (x / per).floor();
+        final sm = _smooth(x / per - ep);
+        double roll(int k) {
+          final a = _h(key + ep * 31 + _salt, k);
+          final b = _h(key + (ep + 1) * 31 + _salt, k);
+          return a + (b - a) * sm;
+        }
+
+        final w = 46 + 64 * _h(key, 86);
+        if (sn > 0.02) {
+          final a = _smooth((sn * 1.15 - roll(85)) / 0.3);
+          if (a > 0.02) {
+            final c = dark ? const Color(0xFFEAF0FB) : const Color(0xFFFFFFFF);
+            canvas.drawOval(Rect.fromCenter(center: p, width: w * 1.5, height: w * 0.62),
+                pa..color = c.withValues(alpha: 0.30 * a));
+            canvas.drawOval(Rect.fromCenter(center: p, width: w, height: w * 0.42),
+                pa..color = c.withValues(alpha: 0.85 * a));
+          }
+        }
+        if (wet > 0.02) {
+          final a = _smooth((wet * 1.1 - roll(87)) / 0.3);
+          if (a > 0.02) {
+            final c = dark ? const Color(0xFF8FB0E0) : const Color(0xFF5E86BD);
+            canvas.drawOval(Rect.fromCenter(center: p, width: w * 0.9, height: w * 0.3),
+                pa..color = c.withValues(alpha: 0.26 * a));
+            if (_wRain > 0.1) {
+              final ph = (t * 0.9 + _h(key, 88) * 3) % 1.0;
+              ring.color = (dark ? const Color(0xFFDCE8FF) : const Color(0xFFFFFFFF))
+                  .withValues(alpha: 0.5 * (1 - ph) * a);
+              canvas.drawOval(
+                  Rect.fromCenter(
+                      center: p, width: (6 + 16 * ph) * 2, height: (3 + 8 * ph) * 2),
+                  ring);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// چمن و بوته‌ی کوچکِ واقعی که با هر پیشرفت در سراسرِ نقشه (نه فقط دورِ هدف‌ها)
+  /// بیشتر می‌شوند؛ بیابان با همین‌ها کم‌کم سبز می‌شود، نه با رنگِ مصنوعی.
+  static void _paintGrass(
+      Canvas canvas, Rect view, double z, double t, bool dark, int prog) {
+    if (prog <= 0 || z < 0.15) return;
+    final cov = math.min(1.0, prog / 80.0) * 0.85;
+    const cell = 62.0;
+    final x0 = (view.left / cell).floor(), x1 = (view.right / cell).floor();
+    final y0 = (view.top / cell).floor(), y1 = (view.bottom / cell).floor();
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 1600) return;
+    final greens = dark
+        ? const [Color(0xFF3F8A4F), Color(0xFF55A060), Color(0xFF2F7041)]
+        : const [Color(0xFF5FA85A), Color(0xFF7DBB68), Color(0xFF468F4E)];
+    final bl = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.3;
+    final fp = Paint();
+    for (var cx = x0; cx <= x1; cx++) {
+      for (var cy = y0; cy <= y1; cy++) {
+        final key = cx * 9173 + cy * 6007 + 31;
+        final r = _h(key, 101);
+        final k = _smooth((cov - r) / 0.15);
+        if (k <= 0.02) continue;
+        final p = Offset((cx + _h(key, 102)) * cell, (cy + _h(key, 103)) * cell);
+        final u = (0.8 + _h(key, 104) * 0.7) * k;
+        final c = greens[(_h(key, 105) * greens.length).floor() % greens.length];
+        final ty = _h(key, 106);
+        if (ty < 0.22) {
+          // بوته‌ی کوچک
+          fp.color = c.withValues(alpha: 0.95);
+          canvas.drawOval(
+              Rect.fromCenter(center: p + Offset(0, -3 * u), width: 11 * u, height: 7 * u), fp);
+          fp.color = Colors.white.withValues(alpha: 0.12);
+          canvas.drawOval(
+              Rect.fromCenter(center: p + Offset(-1.5 * u, -4.5 * u), width: 5 * u, height: 3 * u), fp);
+          if (_h(key, 107) < 0.35) {
+            fp.color = _h(key, 108) < 0.5
+                ? const Color(0xFFFF8FB3)
+                : const Color(0xFFFFE08A);
+            canvas.drawCircle(p + Offset(2 * u, -5 * u), 1.4 * u, fp);
+          }
+        } else {
+          // خوشه‌ی چمن
+          bl.color = c.withValues(alpha: 0.95);
+          for (var j = -2; j <= 2; j++) {
+            final sw = math.sin(t * 1.2 + key * 0.01 + j) * 1.1 * u;
+            final h = (6 + (j == 0 ? 3 : (j.abs() == 1 ? 1.5 : 0))) * u;
+            canvas.drawLine(p + Offset(j * 1.8 * u, 0),
+                p + Offset(j * 3.2 * u + sw, -h), bl);
+          }
+        }
+      }
+    }
+  }
+
+  /// برگ‌های در حالِ افتادن از تاجِ درخت (مختصاتِ محلیِ درخت)
+  static void _leafFall(
+      Canvas canvas, double u, double t, int seed, double amount, double aut) {
+    final n = (1 + 5 * amount).round();
+    final pa = Paint();
+    for (var i = 0; i < n; i++) {
+      final k = seed * 29 + i;
+      final per = 5.0 + _h(k, 91) * 5.0;
+      final f = ((t + _h(k, 92) * per + _salt * 0.11) % per) / per;
+      final x0 = (_h(k, 93) - 0.5) * 36 * u;
+      final x = x0 + math.sin(f * 9 + _h(k, 94) * 6) * 9 * u + f * 10 * u;
+      final y = (-62 + f * 62) * u;
+      final col = Color.lerp(
+          const Color(0xFF4FA862), const Color(0xFF9BD36A), _h(k, 95))!;
+      final fade = f > 0.85 ? (1 - f) / 0.15 : 1.0;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(f * 8 + _h(k, 96) * 6);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 4.0 * u, height: 2.2 * u),
+          pa..color = col.withValues(alpha: 0.9 * fade));
+      canvas.restore();
+    }
   }
 
   static Color _autumnColor(double k) {
@@ -809,13 +928,13 @@ class MapSpirits {
   }
 
   /// رنگِ تیره و روشنِ برگِ یک خوشه در فصلِ جاری
-  static (Color, Color) _leafColors(double hh) {
+  static (Color, Color) _leafColors(double hh, [double aut = 0]) {
     final S = _ss;
     var dk = Color.lerp(const Color(0xFF3FA05A), const Color(0xFF1F6B3A), S.summer)!;
     var lt = Color.lerp(const Color(0xFF9BE070), const Color(0xFF4FA862), S.summer)!;
-    if (S.autumn > 0) {
-      final ak = (S.autumn * 1.1 + (hh - 0.5) * 0.35).clamp(0.0, 1.0).toDouble();
-      final tAut = _smooth(S.autumn / 0.2);
+    if (aut > 0) {
+      final ak = (aut * 1.1 + (hh - 0.5) * 0.35).clamp(0.0, 1.0).toDouble();
+      final tAut = _smooth(aut / 0.2);
       final ac = _autumnColor(ak);
       dk = Color.lerp(dk, Color.lerp(ac, Colors.black, 0.18)!, tAut)!;
       lt = Color.lerp(lt, Color.lerp(ac, Colors.white, 0.18)!, tAut)!;
@@ -831,9 +950,9 @@ class MapSpirits {
   }
 
   /// برگ‌های ریخته‌ی پایِ درخت؛ با وزشِ باد جابه‌جا و چرخانده می‌شوند
-  static void _fallen(Canvas canvas, Offset p, double u, double t, int seed) {
-    final S = _ss;
-    final n = (3 + 9 * S.ground).round();
+  static void _fallen(
+      Canvas canvas, Offset p, double u, double t, int seed, double k0) {
+    final n = (3 + 9 * k0).round();
     final pa = Paint();
     for (var i = 0; i < n; i++) {
       final k = seed * 17 + i;
@@ -847,7 +966,8 @@ class MapSpirits {
           Offset(math.cos(a) * rad * 1.1 + push,
               math.sin(a) * rad * 0.32 + push * 0.12 - hop);
       final rot = a + gust * math.sin(t * 4 + ph) * 1.2;
-      final col = _autumnColor(0.45 + _h(k, 45) * 0.5);
+      final col = Color.lerp(
+          const Color(0xFF3E9B5A), const Color(0xFF8FCB63), _h(k, 45))!;
       canvas.save();
       canvas.translate(pos.dx, pos.dy);
       canvas.rotate(rot);
@@ -906,6 +1026,8 @@ class MapSpirits {
   static void _broadleaf(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed, bool almond) {
     final S = _ss;
+    final qs = _quantum(seed, t);
+    final leafK = 1 - 0.7 * qs.$2;
     final u = s * (almond ? 0.98 : 1.0);
     canvas.save();
     canvas.translate(p.dx, p.dy);
@@ -973,10 +1095,10 @@ class MapSpirits {
       final gi = _smooth(g * 1.5 - i * 0.12);
       if (gi <= 0) continue;
       // پاییز/زمستان: خوشه‌های آخر زودتر می‌ریزند
-      final lv = ((S.leaf * 1.25 - i / n * 0.6) / 0.35).clamp(0.0, 1.0).toDouble();
+      final lv = ((leafK * 1.25 - i / n * 0.6) / 0.35).clamp(0.0, 1.0).toDouble();
       if (lv <= 0) continue;
       final hh = _h(seed * 7 + i, 5);
-      final cs = _leafColors(hh);
+      final cs = _leafColors(hh, qs.$1);
       final c = Offset(q[0] * u + sway, q[1] * u);
       final r = q[2] * u * gi * (0.55 + 0.45 * lv) * (1 + 0.08 * S.summer);
       canvas.drawCircle(c + Offset(1.2 * u, 1.8 * u), r,
@@ -986,7 +1108,12 @@ class MapSpirits {
       canvas.drawCircle(c + Offset(-0.35 * r, -0.4 * r), r * 0.34,
           Paint()..color = Colors.white.withValues(alpha: 0.12 * lv));
     }
-    // شکوفه‌ی تدریجی: با هر پیشرفت یک شکوفه‌ی کوچک (فقط بهار)
+    // برگ‌های در حالِ افتادن (زردشدن/ریزشِ ناگهانیِ کوانتومی)
+    if (g >= 1.0) {
+      final fa = math.max(qs.$2, qs.$1 * 0.6);
+      if (fa > 0.05) _leafFall(canvas, u, t, seed, fa, qs.$1);
+    }
+    // شکوفه‌ی تدریجی: با هر پیشرفت یک شکوفه‌ی کوچک
     if (S.bloom > 0.01 && g > 0.6 && _bloomN > 0) {
       final cnt = math.min(_bloomN, 14);
       final shown = (cnt * S.bloom).ceil();
@@ -1018,6 +1145,7 @@ class MapSpirits {
   static void _shrub(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed) {
     final S = _ss;
+    final qs = _quantum(seed + 5003, t);
     final u = s;
     canvas.save();
     canvas.translate(p.dx, p.dy);
@@ -1042,13 +1170,13 @@ class MapSpirits {
     const cl = <List<double>>[
       [-9, -9, 6.5], [0, -14, 7.5], [9, -9, 6.5], [-4, -6, 6], [5, -5, 6],
     ];
-    final lv = (S.leaf * 1.3).clamp(0.0, 1.0).toDouble();
+    final lv = ((1 - 0.5 * qs.$2) * 1.3).clamp(0.0, 1.0).toDouble();
     if (g > 0 && lv > 0) {
       for (var i = 0; i < cl.length; i++) {
         final q = cl[i];
         final gi = _smooth(g * 1.5 - i * 0.12);
         if (gi <= 0) continue;
-        final cs = _leafColors(_h(seed * 5 + i, 6));
+        final cs = _leafColors(_h(seed * 5 + i, 6), qs.$1);
         final c = Offset(q[0] * u + sway, q[1] * u);
         final r = q[2] * u * gi * (0.6 + 0.4 * lv);
         canvas.drawCircle(c + Offset(0.8 * u, 1.2 * u), r,

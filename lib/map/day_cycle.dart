@@ -119,8 +119,8 @@ class DayCycle {
     [-18, 0xFF0A0C18],
     [-10, 0xFF12162B],
     [-4, 0xFF2A2440],
-    [0, 0xFFF3D9B8],
-    [6, 0xFFF8EBD6],
+    [0, 0xFFF9F1E3],
+    [6, 0xFFFFFFFF],
     [20, 0xFFFFFFFF],
     [90, 0xFFFFFFFF],
   ];
