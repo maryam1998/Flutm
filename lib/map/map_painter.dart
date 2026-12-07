@@ -3006,6 +3006,127 @@ class MapPainter extends CustomPainter {
       haloScale: ((g.extra['walkerHaloScale'] as num?)?.toDouble() ?? 1.0),
       voiceExtra: g.extra,
     );
+    _goalTimer(canvas, g, _lastBodyPos, _lastBodyR);
+  }
+
+  /// تایمرِ پاهای هدف اصلی: دکمه‌ی ⏱ (تپ = شروع/توقف) و زمانِ امروز زیرِ انیمیشن
+  void _goalTimer(Canvas canvas, Goal g, Offset body, double bodyR) {
+    final start = (g.extra['goalTimerStart'] as num?)?.toInt() ?? 0;
+    final live = start > 0;
+    final log = g.extra['goalTime'];
+    var secs = log is Map
+        ? ((log[jKey(DateTime.now())] as num?)?.toInt() ?? 0)
+        : 0;
+    if (live) {
+      secs += math.max(
+          0, (DateTime.now().millisecondsSinceEpoch - start) ~/ 1000);
+    }
+
+    final d = math.max(bodyR * 1.3, 20.0) + 12;
+    final c = body + Offset(-d * 0.7071, d * 0.7071);
+    const r = 8.0;
+    canvas.drawCircle(c, r + 1.6, Paint()..color = const Color(0xF2FFFFFF));
+    canvas.drawCircle(c, r,
+        Paint()..color = live ? const Color(0xFFE5484D) : const Color(0xFF1E9E6A));
+    final white = Paint()..color = const Color(0xFFFFFFFF);
+    if (live) {
+      canvas.drawRect(
+          Rect.fromCenter(center: c, width: 6, height: 6), white);
+    } else {
+      canvas.drawPath(
+          Path()
+            ..moveTo(c.dx - 2.4, c.dy - 4)
+            ..lineTo(c.dx + 4.2, c.dy)
+            ..lineTo(c.dx - 2.4, c.dy + 4)
+            ..close(),
+          white);
+    }
+    hits.add(HitEntry(
+      type: 'goalTime',
+      id: g.id,
+      hostId: g.id,
+      kind: HitKind.handle,
+      center: c,
+      radius: r + 8,
+      payload: g.extra,
+    ));
+
+    if (!live && secs <= 0) return;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final h = secs ~/ 3600;
+    final clock = '${h > 0 ? '$h:' : ''}${two(secs ~/ 60 % 60)}:${two(secs % 60)}';
+    final tp = TextPainter(
+      text: TextSpan(
+          text: toFa(clock),
+          style: const TextStyle(
+              fontFamily: 'Vazirmatn',
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF5A3A12))),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final at = body + Offset(0, d + 8);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromCenter(
+                center: at, width: tp.width + 14, height: tp.height + 5),
+            const Radius.circular(20)),
+        Paint()..color = const Color(0xF2FBEBCB));
+    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  /// ردپای شنی: جای پاها روی نقاطِ ثابتِ مسیر می‌ماند و هرچه دورتر، محوتر
+  void _sandPrints(Canvas canvas, _Curve cp, double bodyT, double dir,
+      double tMin, double tMax, double stepLen, double size) {
+    const count = 8;
+    final edgeT = bodyT - dir * stepLen * 0.9;
+    final first = dir > 0
+        ? ((edgeT - tMin) / stepLen).floor()
+        : ((edgeT - tMin) / stepLen).ceil();
+    for (var i = 0; i < count; i++) {
+      final k = first - (dir > 0 ? i : -i);
+      final t = tMin + k * stepLen;
+      if (t < tMin - 0.001 || t > tMax + 0.001) continue;
+      final op = 1.0 - i / count;
+      final side = k.isEven ? -1.0 : 1.0;
+      final tang = cp.tangent(t);
+      final heading = dir < 0 ? tang + math.pi : tang;
+      final off = size * 0.32 * side;
+      final pt = cp.at(t);
+      final s = size * 0.9;
+
+      canvas.save();
+      canvas.translate(pt.dx - math.sin(heading) * off,
+          pt.dy + math.cos(heading) * off);
+      canvas.rotate(heading + math.pi / 2);
+      if (side < 0) canvas.scale(-1, 1);
+
+      // شنِ کنارزده دورِ جای پا
+      canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: s * 0.7, height: s * 1.2),
+          Paint()..color = withOp(const Color(0xFFE9CF9A), 0.45 * op));
+      // دانه‌های شن (ثابت برای هر جای پا)
+      final rnd = math.Random(k * 97 + 13);
+      final grain = Paint();
+      for (var j = 0; j < 14; j++) {
+        final a = rnd.nextDouble() * math.pi * 2;
+        final m = 0.8 + rnd.nextDouble() * 0.45;
+        grain.color = withOp(
+            j.isEven ? const Color(0xFFC99A54) : const Color(0xFFF3DFB0),
+            0.9 * op);
+        canvas.drawCircle(
+            Offset(math.cos(a) * s * 0.36 * m, math.sin(a) * s * 0.6 * m),
+            s * (0.012 + rnd.nextDouble() * 0.02),
+            grain);
+      }
+      // گودیِ پا: لبه‌ی روشن + داخلِ تیره‌تر
+      canvas.scale(s, s);
+      canvas.drawPath(footBasePath().shift(const Offset(0.025, 0.03)),
+          Paint()..color = withOp(const Color(0xFFFFF0CC), 0.9 * op));
+      canvas.drawPath(footBasePath(),
+          Paint()..color = withOp(const Color(0xFFA87B3E), 0.85 * op));
+      canvas.restore();
+    }
   }
 
   /// قدم‌زن شاخه/زیرشاخه: از نقطه‌ی ساخته شدن شاخه، روی شاخه‌های پدر تا تنه،
@@ -4035,6 +4156,7 @@ class MapPainter extends CustomPainter {
     // ─── دنباله (پشت سر، نسبت به جهت حرکت) ───
     // قدم‌زنِ هدف: به‌جای پاهای شبح‌گونه، غبارِ طلایی و ستاره‌های ریز به‌جا می‌ماند
     if (hitType == 'walker' && bloomId == null) {
+      _sandPrints(canvas, cp, bodyT, dir, tMin, tMax, stepLen, baseSize);
       _walkerDust(canvas, cp, st, hitId, bodyT, dir, footGap, baseSize, col,
           playing && st.holdLeft <= 0);
     }

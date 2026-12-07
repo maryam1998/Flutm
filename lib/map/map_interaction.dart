@@ -408,6 +408,35 @@ class MapInteraction {
       return;
     }
 
+    // تایمرِ پاهای هدف اصلی: تپ = شروع / توقف (زمان در همان روزِ شروع جمع می‌شود)
+    if (_ptrs.isEmpty && hit != null && hit.type == 'goalTime') {
+      final ex = hit.payload;
+      if (ex != null) {
+        final now = DateTime.now();
+        final start = (ex['goalTimerStart'] as num?)?.toInt() ?? 0;
+        if (start > 0) {
+          final from = DateTime.fromMillisecondsSinceEpoch(start);
+          final secs = now.difference(from).inSeconds;
+          final old = ex['goalTime'];
+          final log = <String, dynamic>{
+            if (old is Map) ...Map<String, dynamic>.from(old),
+          };
+          final k = jKey(from);
+          if (secs > 0) log[k] = ((log[k] as num?)?.toInt() ?? 0) + secs;
+          ex['goalTime'] = log;
+          ex.remove('goalTimerStart');
+          ex['walkerPlaying'] = false;
+        } else {
+          ex['goalTimerStart'] = now.millisecondsSinceEpoch;
+          ex['walkerPlaying'] = true;
+          ex.remove('walkerPos');
+        }
+        HapticFeedback.mediumImpact();
+        store.changed();
+      }
+      return;
+    }
+
     if (_ptrs.isEmpty && hit != null && hit.type == 'actionTime') {
       onTimeBranch?.call(hit.hostId, hit.id);
       return;
