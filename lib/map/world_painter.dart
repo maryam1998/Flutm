@@ -869,6 +869,234 @@ class WorldLayer {
     }
   }
 
+  // ───────── منظره‌ی بیابان: تپه‌ی ماسه‌ای (کوه)، سنگ‌چین، چادر و وزشِ باد ─────────
+  // فقط تزئینِ زمین است (زیرِ جاده‌ها و هدف‌ها)؛ از روی دانه‌ی ثابتِ دنیا جای هر چیز
+  // همیشه یکسان می‌ماند و دور از جاده‌ی هدف‌ها و «من» گذاشته می‌شود.
+  static bool _sceneryBlocked(Offset p, double r, Offset me, List<_Fr> frs) {
+    if ((p - me).distance < r + 90) return true;
+    for (final f in frs) {
+      if ((p - f.end).distance < r + 90) return true;
+      if (!f.road.bounds.inflate(r + 60).contains(p)) continue;
+      if (f.road.project(p).dist < r + 40) return true;
+    }
+    return false;
+  }
+
+  static void _sceneryDune(
+      Canvas c, Offset o, double w, bool dark, double lean) {
+    final h = w * 0.40;
+    final px = o.dx, py = o.dy;
+    final base = dark ? const Color(0xFF8C7650) : const Color(0xFFD2B47F);
+    final shade = dark ? const Color(0xFF6E5B3C) : const Color(0xFFB8935D);
+    final shadow = dark ? const Color(0x33000000) : const Color(0x2E7A5A2A);
+    // سایه‌ی زمین
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(px + w * 0.06, py + h * 0.04),
+            width: w * 1.12,
+            height: h * 0.34),
+        _fill(shadow));
+    final pk = Offset(px + w * lean, py - h);
+    _path
+      ..reset()
+      ..moveTo(px - w * 0.5, py)
+      ..cubicTo(px - w * 0.32, py - h * 0.85, pk.dx - w * 0.16, pk.dy + h * 0.1,
+          pk.dx, pk.dy)
+      ..cubicTo(pk.dx + w * 0.2, pk.dy + h * 0.12, px + w * 0.36, py - h * 0.3,
+          px + w * 0.5, py)
+      ..close();
+    c.drawPath(_path, _fill(base));
+    // سمتِ سایه‌دار (راستِ یال)
+    _path
+      ..reset()
+      ..moveTo(pk.dx, pk.dy)
+      ..cubicTo(pk.dx + w * 0.2, pk.dy + h * 0.12, px + w * 0.36, py - h * 0.3,
+          px + w * 0.5, py)
+      ..lineTo(px + w * 0.06, py)
+      ..cubicTo(px + w * 0.12, py - h * 0.35, pk.dx + w * 0.02,
+          pk.dy + h * 0.5, pk.dx, pk.dy)
+      ..close();
+    c.drawPath(_path, _fill(shade));
+    // خطِ یالِ روشن
+    _path
+      ..reset()
+      ..moveTo(px - w * 0.36, py - h * 0.42)
+      ..cubicTo(px - w * 0.26, py - h * 0.78, pk.dx - w * 0.14, pk.dy + h * 0.06,
+          pk.dx - w * 0.01, pk.dy + h * 0.02);
+    c.drawPath(
+        _path,
+        _stroke(
+            dark ? const Color(0x33FFFFFF) : const Color(0x66F3E2BC), 1.4));
+  }
+
+  static void _sceneryCairn(Canvas c, Offset o, double s, bool dark) {
+    final g1 = dark ? const Color(0xFF6A6258) : const Color(0xFF9A8E7C);
+    final g2 = dark ? const Color(0xFF7B7266) : const Color(0xFFAFA38F);
+    final g3 = dark ? const Color(0xFF8A8174) : const Color(0xFFBDB29E);
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(o.dx + 2 * s, o.dy + 1.5 * s),
+            width: 30 * s,
+            height: 7 * s),
+        _fill(dark ? const Color(0x33000000) : const Color(0x337A5A2A)));
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(o.dx, o.dy - 5 * s), width: 26 * s, height: 12 * s),
+        _fill(g1));
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(o.dx + 1 * s, o.dy - 13 * s),
+            width: 19 * s,
+            height: 9.5 * s),
+        _fill(g2));
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(o.dx - 0.5 * s, o.dy - 19.5 * s),
+            width: 12 * s,
+            height: 7 * s),
+        _fill(g3));
+    // برقِ کوچکِ سنگ‌ها
+    c.drawArc(
+        Rect.fromCenter(
+            center: Offset(o.dx - 3 * s, o.dy - 6 * s),
+            width: 14 * s,
+            height: 6 * s),
+        3.3,
+        1.8,
+        false,
+        _stroke(const Color(0x55FFFFFF), 1.0));
+  }
+
+  static void _sceneryTent(Canvas c, Offset o, double s, bool dark) {
+    final w = 46.0 * s, h = 30.0 * s;
+    final lit = dark ? const Color(0xFF6B6A44) : const Color(0xFFA9A26A);
+    final dk = dark ? const Color(0xFF4E4D31) : const Color(0xFF857E4B);
+    final door = dark ? const Color(0xFF2E2D1C) : const Color(0xFF4F4A2B);
+    c.drawOval(
+        Rect.fromCenter(
+            center: Offset(o.dx + 4 * s, o.dy + 1 * s),
+            width: w * 1.3,
+            height: 8 * s),
+        _fill(dark ? const Color(0x33000000) : const Color(0x337A5A2A)));
+    final apex = Offset(o.dx, o.dy - h);
+    // وجهِ روشنِ چپ
+    _path
+      ..reset()
+      ..moveTo(o.dx - w / 2, o.dy)
+      ..lineTo(apex.dx, apex.dy)
+      ..lineTo(o.dx + w * 0.1, o.dy)
+      ..close();
+    c.drawPath(_path, _fill(lit));
+    // وجهِ تیره‌ی راست
+    _path
+      ..reset()
+      ..moveTo(apex.dx, apex.dy)
+      ..lineTo(o.dx + w / 2, o.dy)
+      ..lineTo(o.dx + w * 0.1, o.dy)
+      ..close();
+    c.drawPath(_path, _fill(dk));
+    // ورودی
+    _path
+      ..reset()
+      ..moveTo(o.dx - w * 0.06, o.dy)
+      ..lineTo(o.dx + w * 0.1, o.dy - h * 0.55)
+      ..lineTo(o.dx + w * 0.26, o.dy)
+      ..close();
+    c.drawPath(_path, _fill(door));
+    // چوبِ سرِ چادر و میخ‌ها
+    final pole = _stroke(dark ? const Color(0xFF3B3326) : const Color(0xFF5E4B32),
+        1.4 * s + 0.4);
+    c.drawLine(apex, apex + Offset(0, -5 * s), pole);
+    final peg = _stroke(
+        dark ? const Color(0x88403828) : const Color(0x885E4B32), 1.0);
+    c.drawLine(Offset(o.dx - w / 2, o.dy), Offset(o.dx - w * 0.68, o.dy + 3 * s), peg);
+    c.drawLine(Offset(o.dx + w / 2, o.dy), Offset(o.dx + w * 0.68, o.dy + 3 * s), peg);
+  }
+
+  /// نمادِ وزشِ باد: سه خطِ افقیِ سر‌پیچ‌دار که آرام می‌لغزند و محو می‌شوند
+  static void _sceneryWind(
+      Canvas c, Offset o, double t, double phase, bool dark, double s) {
+    final k = (t * 0.045 + phase) % 1.0;
+    final a = math.sin(math.pi * k);
+    if (a <= 0.02) return;
+    final col = (dark ? const Color(0xFFD4DCEE) : const Color(0xFFFFFFFF))
+        .withOpacity((dark ? 0.34 : 0.62) * a);
+    final x = o.dx + (k - 0.5) * 170 * s;
+    final y = o.dy + math.sin(t * 0.7 + phase * 9) * 2.0;
+    final pa = _stroke(col, 2.2 * s + 0.4);
+    // خطِ بالا با فرِ بالا
+    _path
+      ..reset()
+      ..moveTo(x, y)
+      ..lineTo(x + 52 * s, y)
+      ..cubicTo(x + 66 * s, y, x + 68 * s, y - 15 * s, x + 56 * s, y - 15 * s)
+      ..cubicTo(x + 49 * s, y - 15 * s, x + 47 * s, y - 8 * s, x + 53 * s,
+          y - 8 * s);
+    c.drawPath(_path, pa);
+    // خطِ وسط (بلندتر)
+    _path
+      ..reset()
+      ..moveTo(x + 10 * s, y + 10 * s)
+      ..lineTo(x + 84 * s, y + 10 * s)
+      ..cubicTo(x + 98 * s, y + 10 * s, x + 99 * s, y + 25 * s, x + 88 * s,
+          y + 25 * s)
+      ..cubicTo(x + 81 * s, y + 25 * s, x + 79 * s, y + 18 * s, x + 85 * s,
+          y + 18 * s);
+    c.drawPath(_path, pa);
+    // خطِ پایین (کوتاه)
+    _path
+      ..reset()
+      ..moveTo(x + 2 * s, y + 20 * s)
+      ..lineTo(x + 40 * s, y + 20 * s);
+    c.drawPath(_path, pa);
+  }
+
+  static void _desertScenery(Canvas c, Rect vv, int seed, bool dark, double t,
+      Offset me, List<_Fr> frs) {
+    const cell = 560.0;
+    final x0 = (vv.left / cell).floor(), x1 = (vv.right / cell).floor();
+    final y0 = (vv.top / cell).floor(), y1 = (vv.bottom / cell).floor();
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 260) return;
+    for (var ix = x0 - 1; ix <= x1 + 1; ix++) {
+      for (var iy = y0 - 1; iy <= y1 + 1; iy++) {
+        final pick = _hf(ix, iy, seed, 31.0);
+        final px = (ix + 0.15 + _hf(ix, iy, seed, 32.0) * 0.7) * cell;
+        final py = (iy + 0.15 + _hf(ix, iy, seed, 33.0) * 0.7) * cell;
+        final o = Offset(px, py);
+        final sz = 0.85 + _hf(ix, iy, seed, 34.0) * 0.5;
+        if (pick < 0.30) {
+          // تپه‌ی ماسه‌ای (کوه) — گاهی با تپه‌ی کوچکِ همراه
+          if (!vv.inflate(160).contains(o)) continue;
+          final w = 150 * sz;
+          if (_sceneryBlocked(o, w * 0.55, me, frs)) continue;
+          final lean = (_hf(ix, iy, seed, 35.0) - 0.5) * 0.3;
+          _sceneryDune(c, o, w, dark, lean);
+          if (_hf(ix, iy, seed, 36.0) > 0.5) {
+            _sceneryDune(c, o + Offset(w * 0.55, w * 0.08), w * 0.55, dark,
+                -lean);
+          }
+        } else if (pick < 0.50) {
+          // سنگ‌چین (+ چند سنگِ کوچک)
+          if (!vv.inflate(60).contains(o)) continue;
+          if (_sceneryBlocked(o, 24, me, frs)) continue;
+          _sceneryCairn(c, o, sz, dark);
+          final r2 = _hf(ix, iy, seed, 37.0);
+          _sceneryCairn(c, o + Offset(-26 - r2 * 14, 6), 0.45 * sz, dark);
+        } else if (pick < 0.62) {
+          // چادر
+          if (!vv.inflate(80).contains(o)) continue;
+          if (_sceneryBlocked(o, 40, me, frs)) continue;
+          _sceneryTent(c, o, sz, dark);
+        } else if (pick < 0.86) {
+          // وزشِ باد
+          if (!vv.inflate(160).contains(o)) continue;
+          _sceneryWind(
+              c, o, t, _hf(ix, iy, seed, 38.0), dark, 0.9 + sz * 0.3);
+        }
+      }
+    }
+  }
+
   static void paint(Canvas canvas, MapState s, CameraController cam,
       Size size, double t, bool isDark) {
     final sc = cam.scale <= 0 ? 1.0 : cam.scale;
@@ -958,6 +1186,7 @@ class WorldLayer {
       }
     }
     if (!lod) _desert(canvas, vv, seed, isDark, gc);
+    if (!lod) _desertScenery(canvas, vv, seed, isDark, t, me, frs);
 
     // ── سبزیِ آهسته: دورِ «من» و دورِ جاده‌ها ──
     _blob(canvas, vv, me, meR * (0.45 + 0.55 * meK), meK, false, isDark);
