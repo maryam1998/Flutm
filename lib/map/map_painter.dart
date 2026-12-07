@@ -2009,9 +2009,9 @@ class MapPainter extends CustomPainter {
     final poly = geom.poly;
     // شاخه جاده است: برگ و غنچه و گل باید لبه‌ی جاده و دورتادورِ آن بنشینند
     final weight = a.weight == 0 ? 5.0 : a.weight;
-    final roadW = math.max(5.0, math.max(1.0, (1.9 + weight * 1.05) * scale) * 1.9);
+    final roadW = _roadW(math.max(1.0, (1.9 + weight * 1.05) * scale), depth);
     final edge = roadW * 0.5 + 1.0;
-    final r = math.max(5.0 * math.max(0.55, scale), roadW * 0.42);
+    final r = math.max((depth >= 2 ? 3.2 : 5.0) * math.max(0.55, scale), roadW * 0.42);
     var plen = 0.0;
     if (poly != null && poly.length > 1) {
       for (var i = 1; i < poly.length; i++) {
@@ -2433,6 +2433,9 @@ class MapPainter extends CustomPainter {
     }
     _pts..add(cp.p0)..add(cp.p3);
 
+    // جاده‌ی اصلیِ هدف (پهن‌ترین سطحِ سلسله‌مراتب) زیرِ شاخه‌ها و قدم‌زن
+    if (h is Goal && cam.scale >= 0.06) _mainRoad(canvas, h, col);
+
     if (h is Goal) {
       if (!h.collapsed) {
         _walker(canvas, h, cp, col);
@@ -2612,15 +2615,48 @@ class MapPainter extends CustomPainter {
     }
   }
 
-  /// جاده‌ی شاخه (مثلِ نمای قدم‌زدن): شانه‌ی روشنِ هم‌رنگِ شاخه، بدنه‌ی هم‌رنگِ شاخه
-  /// (کمی خاکی)، خطِ سفیدِ کنار و خط‌چینِ سفیدِ وسط. رنگ همان رنگِ انتخابیِ کاربر است.
-  void _branchRoad(Canvas c, Path path, Color col, double baseW) {
-    final w = math.max(5.0, baseW * 1.9);
+  /// سلسله‌مراتبِ بصریِ جاده‌ها (برای اینکه نقشه شلوغ و سردرگم نشود):
+  ///  • سطح ۰ = جاده‌ی اصلیِ هدف: خیلی پهن، خاکی با شیارِ چرخ (`_mainRoad`)
+  ///  • سطح ۱ = شاخه: جاده‌ی متوسط با خط‌چینِ وسط
+  ///  • سطح ۲ = زیرشاخه: جاده‌ی خاکیِ باریک، بدونِ خط‌کشی
+  ///  • سطح ۳ به بعد = مسیرِ پیاده‌ی نازکِ خط‌چین
+  /// [depth] عمقِ شاخه است (۰ = شاخه‌ی مستقیمِ هدف).
+  static const double kMainRoadWidth = 30.0;
+
+  /// پهنای جاده‌ی یک شاخه؛ [baseW] همان پهنای پایه‌ی `_twig` (وابسته به وزن و مقیاس)
+  double _roadW(double baseW, int depth) {
+    final raw = baseW * 1.9;
+    if (depth <= 0) return math.max(5.5, raw * 0.85);
+    if (depth == 1) return math.max(3.4, raw * 0.55);
+    return math.max(1.8, raw * 0.38);
+  }
+
+  void _branchRoad(Canvas c, Path path, Color col, double baseW,
+      {int depth = 0}) {
+    final w = _roadW(baseW, depth);
     final dirt = isDark ? const Color(0xFF8A7656) : const Color(0xFFD9B77E);
     var body = Color.lerp(col, dirt, 0.4) ?? col;
     final verge = Color.lerp(col, Colors.white, isDark ? 0.45 : 0.6) ?? col;
     if (isDark) body = Color.lerp(body, Colors.black, 0.18) ?? body;
     const edge = Color(0xFFFFFFFF);
+
+    if (depth >= 2) {
+      // مسیرِ پیاده: یک خطِ نازکِ خط‌چین هم‌رنگِ شاخه (کم‌رنگ و سبک)
+      if (cam.scale < 0.3) {
+        c.drawPath(path, _stroke(col, w, 0.55));
+      } else {
+        drawDashed(c, path, _stroke(col, w, 0.7, cap: StrokeCap.butt),
+            [w * 2.6 + 2, w * 1.8 + 2]);
+      }
+      return;
+    }
+    if (depth == 1) {
+      // جاده‌ی خاکیِ باریک: شانه‌ی نازک + بدنه؛ بدونِ خطِ سفید و خط‌چین
+      c.drawPath(path, _stroke(verge, w, 0.85));
+      c.drawPath(path, _stroke(body, w * 0.68, 1.0));
+      return;
+    }
+    // شاخه (سطح ۱ سلسله‌مراتب): همان جاده‌ی خط‌کشی‌شده‌ی قبلی
     // شانه
     c.drawPath(path, _stroke(verge, w, 0.95));
     // بدنه + خطِ سفیدِ کنار (باریک‌تر؛ فقط وقتی جاده به‌اندازه‌ی کافی پهن است)
@@ -2635,6 +2671,61 @@ class MapPainter extends CustomPainter {
           path,
           _stroke(edge, math.max(0.8, w * 0.07), 0.85, cap: StrokeCap.butt),
           [w * 0.55, w * 0.45]);
+    }
+  }
+
+  /// جاده‌ی اصلیِ هدف: پهن‌ترین جاده‌ی نقشه؛ خاکیِ گرم با غبارِ دو کنار به رنگِ هدف
+  /// و دو شیارِ چرخ. روی خط‌وسطِ همان جاده‌ای کشیده می‌شود که شاخه‌ها کنارش شروع
+  /// می‌شوند و قدم‌ها رویش می‌روند.
+  void _mainRoad(Canvas canvas, Goal g, Color col) {
+    if (g.extra['roadHidden'] == true) return;
+    final pts = WalkLayer.roadSidePoints(state, g, 0.0);
+    if (pts == null || pts.length < 3) return;
+    Path smooth(List<Offset> p) {
+      final path = Path()..moveTo(p.first.dx, p.first.dy);
+      for (var i = 1; i < p.length - 1; i++) {
+        final m = Offset.lerp(p[i], p[i + 1], 0.5)!;
+        path.quadraticBezierTo(p[i].dx, p[i].dy, m.dx, m.dy);
+      }
+      path.lineTo(p.last.dx, p.last.dy);
+      return path;
+    }
+
+    final path = smooth(pts);
+    const w = kMainRoadWidth;
+    final dirt = isDark ? const Color(0xFF7A6747) : const Color(0xFFD2A869);
+    final dust = Color.lerp(col, dirt, 0.55) ?? dirt;
+    final body = isDark
+        ? Color.lerp(dirt, Colors.black, 0.12)!
+        : Color.lerp(dirt, Colors.white, 0.12)!;
+    // غبارِ نرمِ دو کنار (رنگِ هدف)
+    canvas.drawPath(path, _stroke(dust, w + 12, 0.28));
+    // شانه‌ی خاکیِ روشن‌تر
+    canvas.drawPath(path, _stroke(Color.lerp(dirt, Colors.white, 0.3)!, w + 4, 0.95));
+    // بدنه‌ی جاده
+    canvas.drawPath(path, _stroke(body, w, 1.0));
+    // مرکزِ کمی تیره‌تر (جایی که بیشتر رفت‌وآمد می‌شود)
+    canvas.drawPath(
+        path, _stroke(Color.lerp(body, Colors.black, 0.08)!, w * 0.5, 0.55));
+    if (cam.scale >= 0.2) {
+      // دو شیارِ چرخ
+      for (final sg in const [1.0, -1.0]) {
+        final off = <Offset>[];
+        for (var i = 0; i < pts.length; i++) {
+          final a = pts[math.max(0, i - 1)];
+          final b = pts[math.min(pts.length - 1, i + 1)];
+          final v = b - a;
+          final ang = v.distance < 0.001 ? 0.0 : math.atan2(v.dy, v.dx);
+          off.add(pts[i] +
+              Offset(-math.sin(ang), math.cos(ang)) * (w * 0.2 * sg));
+        }
+        drawDashed(
+            canvas,
+            smooth(off),
+            _stroke(Color.lerp(dirt, Colors.black, 0.35)!, 1.3, 0.45,
+                cap: StrokeCap.butt),
+            [14, 9]);
+      }
     }
   }
 
@@ -4419,7 +4510,7 @@ class MapPainter extends CustomPainter {
     final tipW = math.max(0.7, baseW * 0.38);
     final cub = geo.Cubic(geom.originPt, geom.c1, geom.c2, end);
     // خط درخشان پیش‌فرض برای شاخه و زیرشاخه: یک لایه‌ی پهن و کم‌رنگ زیر خط
-    if (a.extra['twigGlow'] != false) {
+    if (a.extra['twigGlow'] != false && depth <= 1) {
       final gp = Path();
       if (geom.poly != null && geom.poly!.length > 1) {
         gp.moveTo(geom.poly!.first.dx, geom.poly!.first.dy);
@@ -4431,7 +4522,8 @@ class MapPainter extends CustomPainter {
         gp.cubicTo(cub.p1.dx, cub.p1.dy, cub.p2.dx, cub.p2.dy, cub.p3.dx,
             cub.p3.dy);
       }
-      canvas.drawPath(gp, _stroke(color, baseW * 3.2 + 3, 0.15));
+      canvas.drawPath(
+          gp, _stroke(color, depth == 0 ? baseW * 3.2 + 3 : baseW * 2.0 + 2, 0.15));
     }
     // شاخه/زیرشاخه = جاده‌ی خط‌کشی‌شده (همان مسیر و شکل؛ گل و برگ کنارش می‌رویند)
     final roadPath = Path();
@@ -4443,10 +4535,10 @@ class MapPainter extends CustomPainter {
     } else {
       roadPath.addPath(_pathOf(cub), Offset.zero);
     }
-    _branchRoad(canvas, roadPath, color, baseW);
+    _branchRoad(canvas, roadPath, color, baseW, depth: depth);
 
     // وقتی نقشه پیشرفته شد، گاهی ماشینی از همین جاده‌ی شاخه می‌رود و برمی‌گردد
-    if (cam.scale >= 0.3) {
+    if (cam.scale >= 0.3 && depth == 0) {
       WorldLayer.twigCar(
           canvas,
           state,
@@ -4456,7 +4548,7 @@ class MapPainter extends CustomPainter {
               ? geom.poly!
               : [for (var k = 0; k <= 16; k++) cub.at(k / 16)],
           _t,
-          math.max(5.0, baseW * 1.9));
+          _roadW(baseW, depth));
     }
 
     // برگ، غنچه و گل روی خودِ تنه‌ی شاخه/زیرشاخه
