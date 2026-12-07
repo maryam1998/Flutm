@@ -2631,46 +2631,71 @@ class MapPainter extends CustomPainter {
     return math.max(1.8, raw * 0.38);
   }
 
-  void _branchRoad(Canvas c, Path path, Color col, double baseW,
-      {int depth = 0}) {
-    final w = _roadW(baseW, depth);
-    final dirt = isDark ? const Color(0xFF8A7656) : const Color(0xFFD9B77E);
-    var body = Color.lerp(col, dirt, 0.4) ?? col;
-    final verge = Color.lerp(col, Colors.white, isDark ? 0.45 : 0.6) ?? col;
-    if (isDark) body = Color.lerp(body, Colors.black, 0.18) ?? body;
-    const edge = Color(0xFFFFFFFF);
+  /// تعدادِ روزِ انجام‌شده که مسیر را به جاده‌ی خاکیِ کامل تبدیل می‌کند
+  static const int _kRoadFullDays = 21;
 
-    if (depth >= 2) {
-      // مسیرِ پیاده: یک خطِ نازکِ خط‌چین هم‌رنگِ شاخه (کم‌رنگ و سبک)
-      if (cam.scale < 0.3) {
-        c.drawPath(path, _stroke(col, w, 0.55));
-      } else {
-        drawDashed(c, path, _stroke(col, w, 0.7, cap: StrokeCap.butt),
-            [w * 2.6 + 2, w * 1.8 + 2]);
+  /// ۰ = هنوز انجام نشده ، ۱ = جاده‌ی خاکیِ کامل
+  double _roadProgress(ActionNode a) {
+    if (nodeFinished(a)) return 1.0;
+    final days = <String>{...a.logs.keys, ...a.time.keys, ...a.entries.keys};
+    final n = days.where((k) => footDoneOn(a, k)).length;
+    return (n / _kRoadFullDays).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// مسیرِ شاخه/زیرشاخه: اول نقطه‌چینِ باریک و کم‌رنگ، بعد ردپای شنیِ متحرک،
+  /// و با تکرار کم‌کم جاده‌ی خاکیِ باریک
+  void _branchRoad(Canvas c, Path path, Color col, double baseW, ActionNode a,
+      {int depth = 0}) {
+    final p = _roadProgress(a);
+    final w = _roadW(baseW, depth) * 0.72;
+    final dirt = isDark ? const Color(0xFF8A7656) : const Color(0xFFD2A869);
+
+    // جاده‌ی خاکی که زیرِ نقطه‌ها کم‌کم ظاهر می‌شود
+    if (p > 0) {
+      final body = Color.lerp(dirt, col, 0.18)!;
+      c.drawPath(path,
+          _stroke(Color.lerp(dirt, Colors.white, 0.35)!, w * (0.6 + 0.55 * p), 0.8 * p));
+      c.drawPath(path, _stroke(body, w * (0.4 + 0.5 * p), p));
+    }
+    if (p >= 1) return;
+
+    // نقطه‌چینِ هم‌رنگِ شاخه
+    final dotW = math.max(1.2, w * (0.18 + 0.12 * p));
+    final dot = _stroke(
+        Color.lerp(col, dirt, 0.3)!, dotW, (0.38 + 0.5 * p) * (1 - p * p));
+    if (cam.scale < 0.3) {
+      c.drawPath(path, dot);
+      return;
+    }
+    drawDashed(c, path, dot, [0.1, dotW * 2.8]);
+
+    // ردپای شنیِ متحرک: یکی‌یکی از ابتدای شاخه تا انتها (بعد از اولین انجام)
+    if (p <= 0) return;
+    final size = (w * 1.25).clamp(7.0, 14.0).toDouble();
+    final gap = size * 1.5;
+    for (final m in path.computeMetrics()) {
+      final n = (m.length / gap).floor();
+      if (n < 1) continue;
+      final head = (_t * 1.8) % (n + 6);
+      for (var i = 0; i < n; i++) {
+        final age = head - i;
+        if (age < 0 || age > 6) continue;
+        final tg = m.getTangentForOffset((i + 0.5) * gap);
+        if (tg == null) continue;
+        final op = (1 - age / 6) * (1 - p) * 0.4 + (1 - age / 6) * 0.45;
+        final side = i.isEven ? -1.0 : 1.0;
+        final v = tg.vector;
+        c.save();
+        c.translate(tg.position.dx - v.dy * size * 0.28 * side,
+            tg.position.dy + v.dx * size * 0.28 * side);
+        c.rotate(math.atan2(v.dy, v.dx) + math.pi / 2);
+        c.scale(size * side, size);
+        c.drawPath(footBasePath().shift(const Offset(0.04, 0.05)),
+            Paint()..color = withOp(const Color(0xFFFFF0CC), op));
+        c.drawPath(footBasePath(),
+            Paint()..color = withOp(const Color(0xFFA87B3E), op));
+        c.restore();
       }
-      return;
-    }
-    if (depth == 1) {
-      // جاده‌ی خاکیِ باریک: شانه‌ی نازک + بدنه؛ بدونِ خطِ سفید و خط‌چین
-      c.drawPath(path, _stroke(verge, w, 0.85));
-      c.drawPath(path, _stroke(body, w * 0.68, 1.0));
-      return;
-    }
-    // شاخه (سطح ۱ سلسله‌مراتب): همان جاده‌ی خط‌کشی‌شده‌ی قبلی
-    // شانه
-    c.drawPath(path, _stroke(verge, w, 0.95));
-    // بدنه + خطِ سفیدِ کنار (باریک‌تر؛ فقط وقتی جاده به‌اندازه‌ی کافی پهن است)
-    if (w >= 6.5) {
-      c.drawPath(path, _stroke(edge, w * 0.76, 0.7));
-    }
-    c.drawPath(path, _stroke(body, w * (w >= 6.5 ? 0.66 : 0.72), 1.0));
-    // دورِ نقشه یا جاده‌ی باریک: فقط جاده‌ی ساده (بدون خط‌چین)
-    if (w >= 6.5 && cam.scale >= 0.3) {
-      drawDashed(
-          c,
-          path,
-          _stroke(edge, math.max(0.8, w * 0.07), 0.85, cap: StrokeCap.butt),
-          [w * 0.55, w * 0.45]);
     }
   }
 
@@ -4657,7 +4682,7 @@ class MapPainter extends CustomPainter {
     } else {
       roadPath.addPath(_pathOf(cub), Offset.zero);
     }
-    _branchRoad(canvas, roadPath, color, baseW, depth: depth);
+    _branchRoad(canvas, roadPath, color, baseW, a, depth: depth);
 
     // وقتی نقشه پیشرفته شد، گاهی ماشینی از همین جاده‌ی شاخه می‌رود و برمی‌گردد
     if (cam.scale >= 0.3 && depth == 0) {
