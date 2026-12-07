@@ -37,6 +37,7 @@ class GratitudeTab extends StatefulWidget {
 class _GratitudeTabState extends State<GratitudeTab> {
   final _scrollCtrl = ScrollController();
   final _textCtrl = TextEditingController();
+  final _selfTalkCtrl = TextEditingController();
   final List<GratitudeImage> _pendingImages = [];
   final List<GratitudeAudio> _pendingAudios = [];
   final List<GratitudeVideo> _pendingVideos = [];
@@ -47,6 +48,7 @@ class _GratitudeTabState extends State<GratitudeTab> {
   void dispose() {
     _scrollCtrl.dispose();
     _textCtrl.dispose();
+    _selfTalkCtrl.dispose();
     super.dispose();
   }
 
@@ -85,6 +87,7 @@ class _GratitudeTabState extends State<GratitudeTab> {
               prompt: info.prompt,
               count: store.totalCount,
               textCtrl: _textCtrl,
+              selfTalkCtrl: _selfTalkCtrl,
               images: _pendingImages,
               audios: _pendingAudios,
               videos: _pendingVideos,
@@ -217,7 +220,9 @@ class _GratitudeTabState extends State<GratitudeTab> {
   // ─── افزودن ───
   Future<void> _submit() async {
     final text = _textCtrl.text.trim();
+    final selfTalk = _selfTalkCtrl.text.trim();
     if (text.isEmpty &&
+        selfTalk.isEmpty &&
         _pendingImages.isEmpty &&
         _pendingAudios.isEmpty &&
         _pendingVideos.isEmpty) {
@@ -245,6 +250,7 @@ class _GratitudeTabState extends State<GratitudeTab> {
       videos: List.of(_pendingVideos),
       shared: _pendingShare,
       emotions: emotions,
+      selfTalk: selfTalk,
     );
 
     final wasShared = _pendingShare;
@@ -255,6 +261,7 @@ class _GratitudeTabState extends State<GratitudeTab> {
     }
     setState(() {
       _textCtrl.clear();
+      _selfTalkCtrl.clear();
       _pendingImages.clear();
       _pendingAudios.clear();
       _pendingVideos.clear();
@@ -1147,6 +1154,7 @@ class _Composer extends StatelessWidget {
   final String prompt;
   final int count;
   final TextEditingController textCtrl;
+  final TextEditingController selfTalkCtrl;
   final List<GratitudeImage> images;
   final List<GratitudeAudio> audios;
   final List<GratitudeVideo> videos;
@@ -1168,6 +1176,7 @@ class _Composer extends StatelessWidget {
     required this.prompt,
     required this.count,
     required this.textCtrl,
+    required this.selfTalkCtrl,
     required this.images,
     required this.audios,
     required this.videos,
@@ -1252,6 +1261,37 @@ class _Composer extends StatelessWidget {
                 filled: true,
                 fillColor: pal.surface,
                 contentPadding: const EdgeInsets.all(12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: pal.line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: pal.line),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: pal.emerald500, width: 1.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // خودگویی مثبتِ اختیاری (جمع‌وجور)
+            TextField(
+              controller: selfTalkCtrl,
+              maxLines: 3,
+              minLines: 1,
+              textAlign: TextAlign.right,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(fontSize: 13, color: pal.ink, height: 1.6),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: '🌿 خودگویی مثبت (اختیاری) — یک جمله‌ی مهربان به خودت',
+                hintStyle: TextStyle(color: pal.muted, fontSize: 12),
+                filled: true,
+                fillColor: pal.surface,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: pal.line),
@@ -1616,6 +1656,27 @@ class _EntryRow extends StatelessWidget {
                         ),
                         style: TextStyle(fontSize: 11.5, color: pal.muted),
                       ),
+                      if (entry.selfTalk.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: pal.emerald300.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: pal.emerald300.withValues(alpha: 0.5)),
+                          ),
+                          child: Text(
+                            '🌿 ${entry.selfTalk}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: pal.emerald700,
+                              height: 1.7,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (entry.emotionIds.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Wrap(
@@ -1877,6 +1938,7 @@ class GratitudeQuickAdd extends StatefulWidget {
 
 class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
   final _textCtrl = TextEditingController();
+  final _selfTalkCtrl = TextEditingController();
   final List<GratitudeImage> _images = [];
   final List<GratitudeAudio> _audios = [];
   final List<GratitudeVideo> _videos = [];
@@ -1886,6 +1948,7 @@ class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
   @override
   void dispose() {
     _textCtrl.dispose();
+    _selfTalkCtrl.dispose();
     super.dispose();
   }
 
@@ -1912,7 +1975,12 @@ class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
 
   Future<void> _submit() async {
     final text = _textCtrl.text.trim();
-    if (text.isEmpty && _images.isEmpty && _audios.isEmpty && _videos.isEmpty) {
+    final selfTalk = _selfTalkCtrl.text.trim();
+    if (text.isEmpty &&
+        selfTalk.isEmpty &&
+        _images.isEmpty &&
+        _audios.isEmpty &&
+        _videos.isEmpty) {
       _GratitudeTabState._toast(context, 'یه متن، عکس، ویدیو یا صدا وارد کن 🌱');
       return;
     }
@@ -1939,6 +2007,7 @@ class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
         videos: List.of(_videos),
         shared: _share,
         emotions: emotions,
+        selfTalk: selfTalk,
       );
       if (wasShared) {
         final err = await FriendsStore.instance.shareGratitude(
@@ -1948,6 +2017,7 @@ class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
       if (!mounted) return;
       setState(() {
         _textCtrl.clear();
+        _selfTalkCtrl.clear();
         _images.clear();
         _audios.clear();
         _videos.clear();
@@ -1977,6 +2047,7 @@ class _GratitudeQuickAddState extends State<GratitudeQuickAdd> {
       prompt: info.prompt,
       count: store.totalCount,
       textCtrl: _textCtrl,
+      selfTalkCtrl: _selfTalkCtrl,
       images: _images,
       audios: _audios,
       videos: _videos,

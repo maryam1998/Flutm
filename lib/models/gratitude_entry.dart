@@ -181,6 +181,21 @@ class GratitudeEntry {
         'emotionIds': emotionIds,
       };
 
+  /// خودگویی مثبتِ اختیاری (جملهٔ حمایتی و بدون سرزنشِ خود) — در extra ذخیره می‌شود
+  String get selfTalk {
+    final v = extra['selfTalk'];
+    return v is String ? v : '';
+  }
+
+  set selfTalk(String v) {
+    final t = v.trim();
+    if (t.isEmpty) {
+      extra.remove('selfTalk');
+    } else {
+      extra['selfTalk'] = t;
+    }
+  }
+
   /// آرشیو‌شده: از لیست اصلی کنار می‌رود (ثبت و آمار سر جایشان می‌مانند)
   bool get archived => extra['archived'] == true;
 

@@ -384,6 +384,7 @@ class GratitudeStore extends ChangeNotifier {
     String source = 'manual',
     double? txId,
     EmotionStore? emotions,
+    String selfTalk = '',
   }) async {
     final now = DateTime.now();
 
@@ -410,6 +411,7 @@ class GratitudeStore extends ChangeNotifier {
       txId: txId,
       emotionIds: emoIds,
     );
+    e.selfTalk = selfTalk;
     entries.add(e);
 
     // رشته‌ی عصبی از روی خودِ ثبت ساخته می‌شه (_syncEntryFibers در _persist):
@@ -418,7 +420,15 @@ class GratitudeStore extends ChangeNotifier {
     if (emoIds.isNotEmpty) emotions?.clear();
 
     // انرژیِ شکرگزاری روی نقشه‌ی هدف‌گذاری موج می‌شود (فقط ثبتِ دستیِ متن‌دار)
-    if (source == 'manual' && text.trim().isNotEmpty) MapSpirits.onGratitude();
+    try {
+      if (source == 'manual' && text.trim().isNotEmpty) MapSpirits.onGratitude();
+      // خودگویی مثبت: یک گیاهِ خشکیده‌ی تصادفیِ نقشه سبز می‌شود (حتی بدون متنِ شکرگذاری)
+      if (source == 'manual' && e.selfTalk.isNotEmpty) {
+        MapSpirits.onAction(key: 'selftalk-${e.id}');
+      }
+    } catch (err) {
+      debugPrint('GratitudeStore: map growth failed: $err');
+    }
     notifyListeners(); // اول نشون بده؛ ذخیره‌ی سنگین بعدش
     await _persist();
     notifyListeners();
