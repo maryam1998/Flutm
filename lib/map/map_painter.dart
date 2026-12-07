@@ -272,8 +272,19 @@ int _jkOrd(String k) {
       (int.tryParse(p[2]) ?? 0);
 }
 
+/// وضعیتِ «تازه تغییر کرده» برای هر شاخه/هدف (فقط در حافظه)
+class _Fresh {
+  _Fresh(this.score);
+  int score;
+  bool pending = false; // تغییر کرده ولی کاربر هنوز به نقشه برنگشته
+  double? at; // زمانِ شروعِ افکت
+}
+
+final Map<String, _Fresh> _fresh = {};
+
 class MapPainter extends CustomPainter {
   MapPainter({
+    this.isOnTop,
     required this.state,
     required this.cam,
     required this.time,
@@ -290,6 +301,9 @@ class MapPainter extends CustomPainter {
               MapVoicePlayer.instance.playing,
               MapVideoPlayer.instance.current
             ]));
+
+  /// آیا نقشه الان جلوی چشمِ کاربر است (بدونِ پنجره‌ای روی آن)؟
+  final bool Function()? isOnTop;
 
   final MapState state;
   final CameraController cam;
@@ -3032,6 +3046,83 @@ class MapPainter extends CustomPainter {
       voiceExtra: g.extra,
     );
     _goalTimer(canvas, g, _lastBodyPos, _lastBodyR);
+    final log = g.extra['goalTime'];
+    var total = 0;
+    if (log is Map) {
+      for (final v in log.values) {
+        if (v is num) total += v.toInt();
+      }
+    }
+    final fx = _freshFx('goal:${g.id}', total);
+    if (fx != null) _sprout(canvas, _lastBodyPos, col, fx, _lastBodyR + 6);
+  }
+
+  /// پیشرفتِ افکتِ تازگی (۰..۱) یا null. افکت وقتی شروع می‌شود که نقشه دیده شود.
+  double? _freshFx(String key, int score) {
+    final top = isOnTop;
+    if (top == null) return null;
+    final f = _fresh[key];
+    if (f == null) {
+      _fresh[key] = _Fresh(score);
+      return null;
+    }
+    if (score != f.score) {
+      f.pending = score > f.score;
+      f.score = score;
+    }
+    if (f.pending && top()) {
+      f.pending = false;
+      f.at = _t + 0.35;
+    }
+    final at = f.at;
+    if (at == null) return null;
+    final p = (_t - at) / 3.2;
+    if (p > 1 || p < -1) {
+      f.at = null;
+      return null;
+    }
+    return p < 0 ? null : p;
+  }
+
+  int _freshScore(ActionNode a) {
+    final days = <String>{...a.logs.keys, ...a.time.keys, ...a.entries.keys};
+    var n = days.where((k) => footDoneOn(a, k)).length;
+    for (final e in a.entries.values) {
+      if (e is List) n += e.length;
+    }
+    for (final v in a.time.values) {
+      if (v is num) n += v.toInt() ~/ 60;
+    }
+    return nodeFinished(a) ? n + 1000000 : n;
+  }
+
+  /// درخششِ ملایم + باز شدنِ جوانه
+  void _sprout(Canvas c, Offset at, Color col, double p, double r) {
+    final fade = p < 0.7 ? 1.0 : (1 - p) / 0.3;
+    final g = (p / 0.45).clamp(0.0, 1.0).toDouble();
+    final open = g * g * (3 - 2 * g);
+    c.drawCircle(
+        at,
+        r * (1.0 + 0.8 * p),
+        Paint()
+          ..color = withOp(const Color(0xFFFFE08A), 0.45 * fade)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+    c.drawCircle(at, r * (0.6 + 1.4 * p),
+        _stroke(const Color(0xFFFFD86B), 1.6, 0.8 * (1 - p)));
+    c.save();
+    c.translate(at.dx, at.dy);
+    final petal = Paint()..color = withOp(Color.lerp(col, Colors.white, 0.35)!, fade);
+    final len = r * 0.85 * open;
+    for (var i = 0; i < 5; i++) {
+      c.save();
+      c.rotate(i * math.pi * 2 / 5 + open * 0.6);
+      c.drawOval(
+          Rect.fromLTWH(-len * 0.28, -len, len * 0.56, len), petal);
+      c.restore();
+    }
+    c.drawCircle(Offset.zero, len * 0.22,
+        Paint()..color = withOp(const Color(0xFFFFC53D), fade));
+    c.restore();
   }
 
   /// تایمرِ پاهای هدف اصلی: دکمه‌ی ⏱ (تپ = شروع/توقف) و زمانِ امروز زیرِ انیمیشن
@@ -4683,6 +4774,18 @@ class MapPainter extends CustomPainter {
       roadPath.addPath(_pathOf(cub), Offset.zero);
     }
     _branchRoad(canvas, roadPath, color, baseW, a, depth: depth);
+    final fx = _freshFx('act:${a.id}', _freshScore(a));
+    if (fx != null) {
+      final fade = math.sin(fx * math.pi);
+      canvas.drawPath(
+          roadPath,
+          _stroke(const Color(0xFFFFD86B), _roadW(baseW, depth) + 6, 0.5 * fade)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      var tip = geom.poly != null && geom.poly!.length > 1
+          ? geom.poly!.last
+          : cub.p3;
+      _sprout(canvas, tip, color, fx, 14.0);
+    }
 
     // وقتی نقشه پیشرفته شد، گاهی ماشینی از همین جاده‌ی شاخه می‌رود و برمی‌گردد
     if (cam.scale >= 0.3 && depth == 0) {

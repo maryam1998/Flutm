@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
+import '../state/main_tab.dart';
 import '../state/map_store.dart';
 import 'camera.dart';
 import 'draw_utils.dart';
@@ -104,6 +105,7 @@ class _MapCanvasState extends State<MapCanvas>
   @override
   Widget build(BuildContext context) {
     final store = context.watch<MapStore>();
+    final route = ModalRoute.of(context);
     return LayoutBuilder(builder: (context, box) {
       widget.cam.initCenter(Size(box.maxWidth, box.maxHeight));
       return Listener(
@@ -119,6 +121,8 @@ class _MapCanvasState extends State<MapCanvas>
           child: CustomPaint(
             size: Size.infinite,
             painter: MapPainter(
+              isOnTop: () =>
+                  (route?.isCurrent ?? true) && kMainTabIndex.value == 1,
               state: store.state,
               cam: widget.cam,
               time: _time,
