@@ -160,36 +160,67 @@ class _RoadPoly {
       rawL += (q - prev).distance;
       prev = q;
     }
-    final amp = math.min(gp.wobA, rawL * 0.16) * 0.45; // موجِ ریزِ قبلی (کم‌رنگ‌تر)
-    final f1 = math.max(0.8, rawL / 900.0);
-    final f2 = f1 * 1.7 + 0.35;
-
-    // ── شکلِ متنوع و نرمِ هر جاده (بدون زیگ‌زاگ) ──
-    // از روی دانه‌ی ثابتِ همان هدف: کمان، S، مارپیچ، تقریباً صاف با یک پیچ،
-    // یا کمانِ نامتقارن
+    // ── جاده‌ی ترکیبی: تکه‌های صاف، قوس‌دار و زیگ‌زاگ پشتِ سرِ هم ──
+    // طول و اندازه‌ی هر تکه نامساوی است (هیچ موجِ سینوسیِ تکرارشونده‌ای نیست)
+    // و همه از دانه‌ی ثابتِ همان هدف ساخته می‌شود.
     final rz = math.Random(
         ((gp.wobP1 * 1000).abs().floor() * 31 + (gp.wobP2 * 997).abs().floor()) &
             0x3fffffff);
-    final shape = rz.nextInt(5);
-    final sgn = rz.nextBool() ? 1.0 : -1.0;
-    final bendAt = 0.3 + 0.4 * rz.nextDouble();
-    final zAmp = math.min(rawL * 0.16, 90.0) * (0.75 + 0.25 * rz.nextDouble());
+    final zAmp = math.min(rawL * 0.17, 95.0);
+    final count = (rawL / 170).round().clamp(3, 8);
+    final sizes = [for (var j = 0; j < count; j++) 0.6 + rz.nextDouble()];
+    final sum = sizes.reduce((x, y) => x + y);
+    // ۰ صاف، ۱ قوس، ۲ زیگ‌زاگ؛ ترتیبِ تصادفی و هر سه نوع در هر جاده
+    final kinds = <int>[];
+    while (kinds.length < count) {
+      final bag = [0, 1, 2]..shuffle(rz);
+      if (kinds.isNotEmpty && bag.first == kinds.last) bag.add(bag.removeAt(0));
+      kinds.addAll(bag);
+    }
+    final knots = <Offset>[Offset.zero]; // dx = جای روی مسیر ، dy = انحراف
+    var t0 = 0.0, y0 = 0.0;
+    for (var j = 0; j < count; j++) {
+      final t1 = j == count - 1 ? 1.0 : t0 + sizes[j] / sum;
+      final y1 = j == count - 1 ? 0.0 : (rz.nextDouble() - 0.5) * 1.3 * zAmp;
+      final side = rz.nextBool() ? 1.0 : -1.0;
+      void knot(double u, double extra) =>
+          knots.add(Offset(t0 + (t1 - t0) * u, y0 + (y1 - y0) * u + extra));
+      if (kinds[j] == 1) {
+        // یک قوسِ تکی
+        final h = side * zAmp * (0.45 + 0.45 * rz.nextDouble());
+        for (var i = 1; i < 10; i++) {
+          knot(i / 10, h * math.sin(math.pi * i / 10));
+        }
+      } else if (kinds[j] == 2) {
+        // چند شکستگیِ تیز با فاصله و اندازه‌ی نامساوی
+        final teeth = 2 + rz.nextInt(2);
+        var sg = side;
+        for (var i = 1; i <= teeth; i++) {
+          final u = (i + (rz.nextDouble() - 0.5) * 0.5) / (teeth + 1);
+          knot(u, sg * zAmp * (0.22 + 0.28 * rz.nextDouble()));
+          sg = -sg;
+        }
+      }
+      knot(1.0, 0.0);
+      t0 = t1;
+      y0 = y1;
+    }
     double sm(double x) {
       final c = x.clamp(0.0, 1.0).toDouble();
       return c * c * (3 - 2 * c);
     }
 
     double lat(double t) {
-      final u = (t - bendAt) / 0.16;
-      final v = switch (shape) {
-        0 => math.sin(math.pi * t),
-        1 => 0.8 * math.sin(2 * math.pi * t),
-        2 => 0.6 * math.sin(3 * math.pi * t),
-        3 => 0.9 * math.exp(-u * u),
-        _ => 0.7 * math.sin(math.pi * t) + 0.3 * math.sin(2 * math.pi * t * t),
-      };
-      final env = sm(t / 0.10) * sm((1 - t) / 0.10); // دو سر روی «من» و هدف می‌نشینند
-      return sgn * v * zAmp * env;
+      var i = 0;
+      while (i < knots.length - 2 && t > knots[i + 1].dx) {
+        i++;
+      }
+      final a = knots[i], b = knots[i + 1];
+      final u = b.dx - a.dx < 1e-6
+          ? 0.0
+          : ((t - a.dx) / (b.dx - a.dx)).clamp(0.0, 1.0).toDouble();
+      final env = sm(t / 0.08) * sm((1 - t) / 0.08); // دو سر روی «من» و هدف می‌نشینند
+      return (a.dy + (b.dy - a.dy) * u) * env;
     }
 
     final pts = <Offset>[];
@@ -199,11 +230,7 @@ class _RoadPoly {
       final t = i / (n - 1);
       final p = cp.at(t);
       final a = cp.tangent(t);
-      final w = amp *
-              math.sin(math.pi * t) *
-              (0.65 * math.sin(2 * math.pi * f1 * t + gp.wobP1) +
-                  0.35 * math.sin(2 * math.pi * f2 * t + gp.wobP2)) +
-          lat(t);
+      final w = lat(t);
       final q = p + Offset(-math.sin(a), math.cos(a)) * (off + w);
       pts.add(q);
       if (q.dx < minX) minX = q.dx;
