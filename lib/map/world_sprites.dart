@@ -32,6 +32,13 @@ class WorldSprites {
     'dune_d',
     'dune_e',
     'thorn_dry',
+    'pine',
+    'tent',
+    'cottage',
+    'modern_building',
+    'flower_daisy',
+    'flower_poppy',
+    'flower_violet',
   ];
 
   static final Map<String, ui.Image> _imgs = {};

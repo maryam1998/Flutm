@@ -1197,7 +1197,13 @@ class WorldLayer {
           // چادر
           if (!vv.inflate(80).contains(o)) continue;
           if (_sceneryBlocked(o, 40, me, frs)) continue;
-          _sceneryTent(c, o, sz, dark);
+          if (WorldSprites.has('tent')) {
+            WorldSprites.draw(c, 'tent', o, 36 * sz,
+                flip: _hf(ix, iy, seed, 41.0) > 0.5,
+                shadow: false);
+          } else {
+            _sceneryTent(c, o, sz, dark);
+          }
         } else if (pick < 0.86) {
           // وزشِ باد
           if (!vv.inflate(160).contains(o)) continue;
@@ -1595,6 +1601,15 @@ class WorldLayer {
   }
 
   static void _flower(Canvas c, _El e, double p, double t) {
+    const fKinds = ['flower_daisy', 'flower_poppy', 'flower_violet'];
+    const fH = [20.0, 23.0, 16.0];
+    final fi = e.v % fKinds.length;
+    if (WorldSprites.has(fKinds[fi])) {
+      final sw = windSway(t, e.x, e.a) * 0.05;
+      WorldSprites.draw(c, fKinds[fi], Offset(e.x, e.y), fH[fi] * e.s * p,
+          flip: (e.v ~/ 3).isOdd, lean: sw, alpha: p * 1.6, shadowW: 0.3);
+      return;
+    }
     if (WorldSprites.has('flowers')) {
       final sw = windSway(t, e.x, e.a) * 0.05;
       WorldSprites.draw(c, 'flowers', Offset(e.x, e.y), 17 * e.s * p,
@@ -1692,6 +1707,11 @@ class WorldLayer {
   }
 
   static void _pine(Canvas c, _El e, double p) {
+    if (WorldSprites.has('pine')) {
+      WorldSprites.draw(c, 'pine', Offset(e.x, e.y), 58 * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadow: false);
+      return;
+    }
     if (WorldSprites.has('oak')) {
       WorldSprites.draw(c, 'oak', Offset(e.x, e.y), 50 * e.s * p,
           flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.45);
@@ -1813,6 +1833,13 @@ class WorldLayer {
     final s = e.s * p;
     if (s < 0.03) return;
     final two = e.k == 21;
+    if (WorldSprites.has('cottage')) {
+      // خانه‌ی روستایی (برای وقتی که کاربر پیشرفت زیادی کرده)
+      WorldSprites.draw(c, 'cottage', Offset(e.x, e.y),
+          (two ? 52 : 46) * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadow: false);
+      return;
+    }
     final wall = pl.houseColors[e.v % pl.houseColors.length];
     final roof = pl.roofColors[(e.v ~/ 3) % pl.roofColors.length];
     final w = 34 * s, h = (two ? 38 : 24) * s;
@@ -1860,6 +1887,13 @@ class WorldLayer {
   }
 
   static void _tower(Canvas c, _El e, double p, double t) {
+    if (WorldSprites.has('modern_building')) {
+      // ساختمانِ پیشرفته (فقط وقتی کاربر خیلی پیشرفت کرده)
+      WorldSprites.draw(c, 'modern_building', Offset(e.x, e.y),
+          74 * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadow: false);
+      return;
+    }
     final s = e.s * p;
     if (s < 0.03) return;
     final w = 28 * s, h = (62 + (e.v % 4) * 14) * s;
