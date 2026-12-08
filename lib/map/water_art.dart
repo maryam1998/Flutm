@@ -106,7 +106,10 @@ class WaterArt {
           ..filterQuality = ui.FilterQuality.medium
           ..color =
               ui.Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0).toDouble())
-          ..colorFilter = _tint(dark));
+          ..colorFilter = dark && identical(img, _pond)
+              ? const ui.ColorFilter.mode(
+                  ui.Color(0xFFE8EAE6), ui.BlendMode.modulate)
+              : _tint(dark));
     c.restore();
   }
 
