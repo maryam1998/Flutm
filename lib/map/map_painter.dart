@@ -19,6 +19,7 @@ import '../services/note_fonts.dart';
 import 'foot_shape.dart';
 import 'geometry.dart' as geo;
 import 'grass_cover.dart';
+import 'green_road.dart';
 import 'hit_registry.dart';
 import 'map_ops.dart';
 import 'dirt_road.dart';
@@ -2674,6 +2675,25 @@ class MapPainter extends CustomPainter {
     return (n / _kRoadFullDays).clamp(0.0, 1.0).toDouble();
   }
 
+  /// سبزیِ جاده‌ی اصلی: روزهای انجام‌شده‌ی خودِ هدف و همه‌ی شاخه‌هایش
+  double _goalGreen(Goal g) {
+    if (g.reached) return 1.0;
+    final days = <String>{
+      for (final e in g.logs.entries)
+        if (e.value != null && e.value != false && e.value != 0) e.key
+    };
+    void walk(List<ActionNode> list) {
+      for (final a in list) {
+        days.addAll({...a.logs.keys, ...a.time.keys, ...a.entries.keys}
+            .where((k) => footDoneOn(a, k)));
+        walk(a.children);
+      }
+    }
+
+    walk(g.actions);
+    return (days.length / _kRoadFullDays).clamp(0.0, 1.0).toDouble();
+  }
+
   /// نوکِ فلشِ پُر در انتهای مسیر (جهتِ رشد: از ریشه به سر)
   void _arrowHead(Canvas c, Path path, Color col, double size, double op) {
     final fill = Paint()
@@ -2745,8 +2765,12 @@ class MapPainter extends CustomPainter {
     final op = (0.70 + 0.28 * p) * (depth >= 2 ? 0.88 : 1.0);
     final ink = Color.lerp(line, isDark ? Colors.white : Colors.black, 0.18)!;
     final arrow = (5.5 + 1.8 * p) * k * z;
-    _dashDot(c, path, ink, dotW, op, arrow * 1.8);
-    _arrowHead(c, path, ink, arrow, math.min(1.0, op + 0.1));
+    GreenRoad.paint(c, path, math.max(8.0, w * 2.2) * (0.7 + 0.3 * p), p,
+        a.id.hashCode, dark: isDark, detail: cam.scale >= 0.3);
+    // روی چمن، خط‌چین روشن می‌شود تا خوانا بماند
+    final mark = Color.lerp(ink, const Color(0xFFFFF6CF), p)!;
+    _dashDot(c, path, mark, dotW, op, arrow * 1.8);
+    _arrowHead(c, path, mark, arrow, math.min(1.0, op + 0.1));
     if (cam.scale < 0.3) return;
 
     // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
@@ -2824,8 +2848,10 @@ class MapPainter extends CustomPainter {
     DirtRoad.ensure();
     if (DirtRoad.ready) {
       canvas.drawPath(path, _stroke(dust, w + 10, 0.07));
-      DirtRoad.paint(canvas, path, w * 1.05, 'main:${g.id}',
+      DirtRoad.paint(canvas, path, w * 0.82, 'main:${g.id}',
           dark: isDark, tint: col, detail: cam.scale >= 0.2 ? 1.0 : 0.0);
+      GreenRoad.paint(canvas, path, w * 1.18, _goalGreen(g), g.id.hashCode,
+          dark: isDark, detail: cam.scale >= 0.2);
       return;
     }
     final body = isDark
