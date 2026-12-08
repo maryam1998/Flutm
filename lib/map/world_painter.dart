@@ -17,6 +17,7 @@ import 'seeded.dart';
 import 'sky_weather.dart' show paintNaturalCloud;
 import 'wind.dart' show windSway;
 import 'walk_marks.dart';
+import 'water_art.dart';
 import 'world_sprites.dart';
 
 /// جاده‌ی آسفالتِ تنه‌ی هدف (من ← هدف) روی نقشه‌ی دوبعدی کشیده شود؟
@@ -1347,6 +1348,19 @@ class WorldLayer {
           isDark);
     }
 
+    // ── رودخانه: از کنارِ «من»؛ با زمانِ تمرین بلندتر و ساحلش سبزتر می‌شود ──
+    WaterArt.ensure();
+    if (s.goals.isNotEmpty) {
+      WaterArt.river(
+          canvas,
+          me,
+          [for (final g in s.goals) Offset(g.x, g.y)],
+          seed,
+          _ease(tot / _hr(300)),
+          _ease((tot - _hr(10)) / _hr(150)),
+          isDark);
+    }
+
     // ── برکه‌ها، مزرعه‌ها، رنگین‌کمان (زیرِ همه) ──
     for (final f in frs) {
       if (f.town) continue;
@@ -1884,6 +1898,15 @@ class WorldLayer {
     final s = e.s * p;
     final w = 66 * s, h = 36 * s;
     final ctr = Offset(e.x, e.y);
+    // برکه‌ی نقاشی‌شده؛ تا وقتی لود نشده رسمِ برداریِ قبلی می‌ماند
+    if (WaterArt.pond(c, ctr, 104 * s, p * 1.6, WorldSprites.dark)) {
+      final r = (t * 0.25 + e.a) % 1.0;
+      c.drawOval(
+          Rect.fromCenter(center: ctr, width: w * 0.5 * r, height: h * 0.4 * r),
+          _stroke(Color.fromRGBO(255, 255, 255, (1 - r) * 0.5), 1.0));
+      _oasis(c, e, p, t, w * 1.3, h * 1.3);
+      return;
+    }
     Path blob(double k) {
       const m = 12;
       final pts = <Offset>[];
