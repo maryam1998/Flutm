@@ -910,7 +910,7 @@ class WorldLayer {
   }
 
   static void _dunes(Canvas c, Rect vv, int seed, bool dark) {
-    const keys = ['dune_a', 'dune_b', 'dune_c', 'dune_d'];
+    const keys = ['dune_a', 'dune_b', 'dune_c', 'dune_d', 'dune_e'];
     // سه اندازه: تپه‌ی کوچک، بزرگ و رشته‌ی خیلی بزرگ (برای زوم‌اوتِ زیاد)
     const levels = [(430.0, 150.0, 80.0), (1500.0, 650.0, 90.0), (4600.0, 1900.0, 100.0)];
     for (var l = 0; l < levels.length; l++) {
@@ -927,11 +927,18 @@ class WorldLayer {
           final chance = ((reg - 0.42) * 2.2).clamp(0.08, 0.8);
           if (_hf(ix, iy, seed, salt + 3) > chance) continue;
           final r = _hf(ix, iy, seed, salt + 4);
-          final w = size * (0.55 + r * r * 1.1);
-          final k = keys[(_hf(ix, iy, seed, salt + 5) * 3.999).floor()];
+          final w = size * (0.35 + r * r * 1.7);
+          final k = keys[(_hf(ix, iy, seed, salt + 5) * 4.999).floor()];
           WorldSprites.draw(c, k, Offset(px, py),
-              w * (k == 'dune_d' ? 0.3 : k == 'dune_b' ? 0.42 : 0.74),
-              alpha: 0.5 + 0.45 * _hf(ix, iy, seed, salt + 6),
+              w *
+                  switch (k) {
+                    'dune_a' => 0.35,
+                    'dune_b' => 0.55,
+                    'dune_c' => 0.83,
+                    'dune_d' => 0.33,
+                    _ => 0.71,
+                  },
+              alpha: 0.7 + 0.3 * _hf(ix, iy, seed, salt + 6),
               shadow: false);
         }
       }
@@ -944,9 +951,6 @@ class WorldLayer {
     final x0 = (vv.left / cell).floor(), x1 = (vv.right / cell).floor();
     final y0 = (vv.top / cell).floor(), y1 = (vv.bottom / cell).floor();
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 1400) return;
-    final dry = dark ? const Color(0x88A58E62) : const Color(0xAA9C8458);
-    final peb = dark ? const Color(0x77746A58) : const Color(0x88B9AC93);
-    final crk = dark ? const Color(0x55766A50) : const Color(0x66A89572);
     for (var ix = x0; ix <= x1; ix++) {
       for (var iy = y0; iy <= y1; iy++) {
         if (_hf(ix, iy, seed, 1.0) > 0.42) continue;
@@ -963,25 +967,12 @@ class WorldLayer {
         if (green) continue;
         final ty = _hf(ix, iy, seed, 4.0);
         final sz = 0.7 + _hf(ix, iy, seed, 5.0) * 0.8;
-        if (ty < 0.4) {
-          c.drawOval(
-              Rect.fromCenter(
-                  center: Offset(px, py), width: 9 * sz, height: 5 * sz),
-              _fill(peb));
-        } else if (ty < 0.75) {
-          final pa = _stroke(dry, 1.3);
-          for (var j = -1; j <= 1; j++) {
-            c.drawLine(Offset(px + j * 2.5 * sz, py),
-                Offset(px + j * 5 * sz, py - (7 + (j == 0 ? 3 : 0)) * sz), pa);
-          }
-        } else {
-          _path
-            ..reset()
-            ..moveTo(px - 14 * sz, py)
-            ..lineTo(px - 5 * sz, py + 3 * sz)
-            ..lineTo(px + 2 * sz, py - 2 * sz)
-            ..lineTo(px + 12 * sz, py + 2 * sz);
-          c.drawPath(_path, _stroke(crk, 1.1));
+        if (ty < 0.5) {
+          WorldSprites.draw(c, 'rocks', Offset(px, py), 7 * sz,
+              flip: ty < 0.25, shadowW: 0.4);
+        } else if (ty < 0.8) {
+          WorldSprites.draw(c, 'thorn_dry', Offset(px, py), 11 * sz,
+              flip: ty < 0.65, shadowW: 0.3);
         }
       }
     }
@@ -1189,31 +1180,7 @@ class WorldLayer {
         final o = Offset(px, py);
         final sz = 0.85 + _hf(ix, iy, seed, 34.0) * 0.5;
         if (pick < 0.30) {
-          // تپه‌ی ماسه‌ای (کوه) — گاهی با تپه‌ی کوچکِ همراه
-          if (!vv.inflate(160).contains(o)) continue;
-          if (_region(px + 9000, py - 7000, seed) < 0.62) continue;
-          final w = 150 * sz * (0.7 + _hf(ix, iy, seed, 44.0) * 0.9);
-          if (_sceneryBlocked(o, w * 0.55, me, frs)) continue;
-          final lean = (_hf(ix, iy, seed, 35.0) - 0.5) * 0.3;
-          if (WorldSprites.has('hill')) {
-            // هیچ‌وقت آینه نمی‌شود: نور همیشه از بالا-چپ است؛ اگر هم‌پایه‌ای
-            // باشد کوچک‌تر، عقب‌تر و هم‌جهت کنارِ تپه‌ی اصلی می‌نشیند (رشته‌کوه)،
-            // نه روبه‌روی آن.
-            if (_hf(ix, iy, seed, 36.0) > 0.5) {
-              final side = _hf(ix, iy, seed, 43.0) > 0.5 ? 1.0 : -1.0;
-              WorldSprites.draw(
-                  c, 'hill', o + Offset(side * w * 0.40, -w * 0.06), w * 0.36,
-                  shadow: false);
-            }
-            WorldSprites.draw(c, 'hill', o, w * 0.62,
-                shadowW: 0.0, shadow: false);
-          } else {
-            _sceneryDune(c, o, w, dark, lean);
-            if (_hf(ix, iy, seed, 36.0) > 0.5) {
-              _sceneryDune(c, o + Offset(w * 0.55, w * 0.08), w * 0.55, dark,
-                  -lean);
-            }
-          }
+          continue;
         } else if (pick < 0.50) {
           // سنگ‌چین (+ چند سنگِ کوچک)
           if (!vv.inflate(60).contains(o)) continue;
@@ -1725,6 +1692,11 @@ class WorldLayer {
   }
 
   static void _pine(Canvas c, _El e, double p) {
+    if (WorldSprites.has('oak')) {
+      WorldSprites.draw(c, 'oak', Offset(e.x, e.y), 50 * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.45);
+      return;
+    }
     if (WorldSprites.has('oak')) {
       WorldSprites.draw(c, 'oak', Offset(e.x, e.y), 40 * e.s * p,
           flip: e.v.isEven, alpha: p * 1.6, shadowW: 0.5);

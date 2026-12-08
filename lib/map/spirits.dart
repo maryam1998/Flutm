@@ -648,32 +648,63 @@ class MapSpirits {
     _plant(canvas, p, sz, g, t, dark, sp.rank, sp.kind);
   }
 
+  /// گیاه‌ها با همان نقاشی‌های داده‌شده: g=۰ بوته‌ی خشک، بعد کم‌کم خودِ گیاه
+  /// جای آن را می‌گیرد و بزرگ می‌شود.
   static void _plant(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed, int kind) {
-    switch (kind) {
-      case 6:
-        _flowers(canvas, p, s, g, t, dark, seed);
-        break;
-      case 7:
-        _shrub(canvas, p, s, g, t, dark, seed);
-        break;
-      case 1:
-        _broadleaf(canvas, p, s, g, t, dark, seed, false);
-        break;
-      case 0:
-        _pine(canvas, p, s, g, t, dark, seed);
-        break;
-      case 2:
-        _palm(canvas, p, s, g, t, dark, seed);
-        break;
-      case 3:
-        _broadleaf(canvas, p, s, g, t, dark, seed, true);
-        break;
-      case 4:
-        _cactus(canvas, p, s, g, t, dark, seed);
-        break;
-      default:
-        _thorn(canvas, p, s, g, t, dark, seed);
+    final (key, height) = switch (kind) {
+      0 => ('oak', 62.0),
+      1 => ('oak', 56.0),
+      2 => ('palm', 64.0),
+      3 => ('blossom_tree', 56.0),
+      4 => ('cactus', 42.0),
+      6 => ('grass_patch', 20.0),
+      7 => (seed.isEven ? 'leaf_bush' : 'olive_bush', 26.0),
+      _ => ('olive_bush', 22.0),
+    };
+    WorldSprites.dark = dark;
+    final h = height * s * (0.82 + 0.36 * _h(seed, 71));
+    if (g < 1.0) {
+      WorldSprites.draw(
+          canvas, 'thorn_dry', p, math.min(h * 0.7, 24 * s),
+          alpha: 1 - g, shadowW: 0.4);
+    }
+    if (g <= 0) return;
+    if (g < 1.0) {
+      canvas.drawCircle(
+          p + Offset(0, -h * 0.4),
+          h * 0.5,
+          Paint()
+            ..color = const Color(0xFFFFE9A0)
+                .withValues(alpha: 0.28 * math.sin(g * math.pi)));
+    }
+    final sway = math.sin(t * 1.1 + seed) * (kind == 4 ? 0.0 : 0.018);
+    WorldSprites.draw(canvas, key, p, h * (0.45 + 0.55 * g),
+        flip: seed.isOdd, alpha: g * 1.4, lean: sway, shadowW: 0.45);
+    // برگ‌ریزانِ درخت‌ها
+    if ((kind == 1 || kind == 3) && g >= 1.0) {
+      final q = _quantum(seed, t);
+      final amount = math.max(q.$1, q.$2);
+      if (amount > 0.05) {
+        canvas.save();
+        canvas.translate(p.dx, p.dy);
+        _leafFall(canvas, s, t, seed, amount, q.$1);
+        canvas.restore();
+      }
+    }
+    // شکوفه‌های تازه با هر شکرگزاری/کارِ بعدی (روی تاج)
+    if ((kind == 1 || kind == 7) && g > 0.8 && _bloomN > 0) {
+      for (var k = 0; k < math.min(_bloomN, 10); k++) {
+        canvas.drawCircle(
+            p +
+                Offset((_h(seed * 9 + k, 61) - 0.5) * h * 0.55,
+                    -h * (0.45 + 0.4 * _h(seed * 9 + k, 62))),
+            1.5 * s,
+            Paint()
+              ..color = k.isEven
+                  ? const Color(0xFFFF8FB3)
+                  : const Color(0xFFFFE08A));
+      }
     }
   }
 
@@ -931,17 +962,10 @@ class MapSpirits {
     final x0 = (view.left / cell).floor() - 1, x1 = (view.right / cell).floor() + 1;
     final y0 = (view.top / cell).floor() - 1, y1 = (view.bottom / cell).floor() + 1;
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 900) return;
-    final greens = dark
-        ? const [Color(0xFF3F8A4F), Color(0xFF55A060), Color(0xFF2F7041)]
-        : const [Color(0xFF5FA85A), Color(0xFF7DBB68), Color(0xFF468F4E)];
     final hasPatch = WorldSprites.has('patch_a') ||
         WorldSprites.has('patch_b') ||
         WorldSprites.has('grass_patch');
     final hasBlades = WorldSprites.has('grass_blades');
-    final bl = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.3;
     const patchKeys = ['patch_a', 'patch_b', 'grass_patch', 'patch_a', 'patch_b'];
     for (var cx = x0; cx <= x1; cx++) {
       for (var cy = y0; cy <= y1; cy++) {
@@ -992,16 +1016,10 @@ class MapSpirits {
                 shadowW: 0.3);
           }
         } else {
-          // علفِ سه‌شاخه‌ی ریز (مثلِ علفِ خودِ نرم‌افزار)، فقط گاهی
-          final u = (0.8 + _h(key, 104) * 0.6) * k;
-          final c = greens[(_h(key, 105) * greens.length).floor() % greens.length];
-          bl.color = c.withValues(alpha: 0.95);
-          for (var j = -1; j <= 1; j++) {
-            final sw = math.sin(t * 1.2 + key * 0.01 + j) * 1.1 * u;
-            final h = (7 + (j == 0 ? 3 : 0)) * u;
-            canvas.drawLine(p + Offset(j * 2.6 * u, 0),
-                p + Offset(j * 4.6 * u + sw, -h), bl);
-          }
+          // دسته‌ی ریزِ تکی
+          WorldSprites.draw(canvas, 'grass_blades', p,
+              (6 + _h(key, 104) * 4) * k,
+              flip: flip, lean: sway, alpha: k, shadowW: 0.3);
         }
       }
     }
@@ -1463,6 +1481,11 @@ class MapSpirits {
   /// بوته‌ی خار کوچک: خشک = گره‌ی قهوه‌ای، زنده = سبز با گلِ ریز
   static void _thorn(Canvas canvas, Offset p, double s, double g, double t,
       bool dark, int seed) {
+    if (g <= 0 && WorldSprites.has('thorn_dry')) {
+      WorldSprites.dark = dark;
+      WorldSprites.draw(canvas, 'thorn_dry', p, 20 * s, shadowW: 0.4);
+      return;
+    }
     final u = s;
     canvas.save();
     canvas.translate(p.dx, p.dy);

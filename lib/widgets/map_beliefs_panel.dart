@@ -35,6 +35,33 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
 
   bool _open = false;
   Offset? _pos; // جای پنل (بعد از کشیدن با انگشت)
+  Offset? _btn; // جای دکمه‌ی گرد (بعد از کشیدن با انگشت)
+  double? _scale; // اندازه‌ی پنل (بعد از بزرگ/کوچک‌کردن با دو انگشت)
+  final Map<int, Offset> _fingers = {};
+  double _pinchDist = 0, _pinchScale = 1;
+  bool _pinching = false;
+
+  /// جا و اندازه را کنارِ بقیه‌ی تنظیماتِ تقویم ذخیره می‌کند
+  void _save(MapStore s, Map<String, double> values) {
+    final cal = _cal(s);
+    cal.addAll(values);
+    s.state.extra['goalCal'] = cal;
+    s.touch();
+  }
+
+  double get _fingerDist {
+    final p = _fingers.values.take(2).toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  void _fingerUp(MapStore s, int pointer) {
+    _fingers.remove(pointer);
+    if (_pinching && _fingers.length < 2) {
+      final v = _scale;
+      if (v != null) _save(s, {'s': v});
+    }
+    if (_pinching && _fingers.isEmpty) setState(() => _pinching = false);
+  }
 
   static String _fa(int n) => n
       .toString()
@@ -159,36 +186,62 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
 
     final btnTop = MediaQuery.paddingOf(context).top + 16 + 52;
 
-    // جای پنل: آخرین جایی که کشیده شده؛ بار اول زیرِ دکمه
+    // جای دکمه و پنل: آخرین جایی که کشیده شده
     final saved = store.state.extra['goalCal'];
-    final sx = saved is Map ? saved['x'] : null;
-    final sy = saved is Map ? saved['y'] : null;
-    final start = _pos ??
-        (sx is num && sy is num
-            ? Offset(sx.toDouble(), sy.toDouble())
-            : Offset(screen.width - 16 - w, btnTop + 56));
+    double? read(String k) {
+      final v = saved is Map ? saved[k] : null;
+      return v is num ? v.toDouble() : null;
+    }
+
+    final sx = read('x'), sy = read('y');
+    final bx = read('bx'), by = read('by');
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: LayoutBuilder(builder: (context, area) {
-        // پنل هیچ‌وقت کامل از صفحه بیرون نمی‌رود
-        Offset clampPos(Offset o) => Offset(
-              o.dx.clamp(0.0, math.max(0.0, area.maxWidth - w)).toDouble(),
+        final top = MediaQuery.paddingOf(context).top;
+        Offset clampBtn(Offset o) => Offset(
+              o.dx.clamp(0.0, math.max(0.0, area.maxWidth - 46)).toDouble(),
               o.dy
-                  .clamp(MediaQuery.paddingOf(context).top,
-                      math.max(MediaQuery.paddingOf(context).top, area.maxHeight - 120))
+                  .clamp(top, math.max(top, area.maxHeight - 46))
                   .toDouble(),
             );
-        final pos = clampPos(start);
+        final btn = clampBtn(_btn ??
+            (bx != null && by != null
+                ? Offset(bx, by)
+                : Offset(area.maxWidth - 16 - 46, btnTop)));
+
+        final maxScale = math.max(0.7, math.min(2.0, area.maxWidth / w));
+        final scale =
+            (_scale ?? read('s') ?? 1.0).clamp(0.7, maxScale).toDouble();
+
+        // پنل هیچ‌وقت کامل از صفحه بیرون نمی‌رود
+        Offset clampPos(Offset o) => Offset(
+              o.dx
+                  .clamp(0.0, math.max(0.0, area.maxWidth - w * scale))
+                  .toDouble(),
+              o.dy.clamp(top, math.max(top, area.maxHeight - 120)).toDouble(),
+            );
+        // بارِ اول زیرِ دکمه باز می‌شود
+        final pos = clampPos(_pos ??
+            (sx != null && sy != null
+                ? Offset(sx, sy)
+                : Offset(btn.dx + 46 - w * scale, btn.dy + 56)));
 
         return Stack(
           children: [
             Positioned(
-              right: 16,
-              top: btnTop,
+              left: btn.dx,
+              top: btn.dy,
               child: // ── دکمه‌ی گرد ──
           GestureDetector(
             onTap: () => setState(() => _open = !_open),
+            onPanUpdate: (d) =>
+                setState(() => _btn = clampBtn((_btn ?? btn) + d.delta)),
+            onPanEnd: (_) {
+              final p = _btn;
+              if (p != null) _save(store, {'bx': p.dx, 'by': p.dy});
+            },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 220),
               width: 46,
@@ -215,18 +268,38 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
             Positioned(
               left: pos.dx,
               top: pos.dy,
-              child: GestureDetector(
+              // دو انگشت = بزرگ/کوچک ، یک انگشت = جابه‌جایی
+              child: Listener(
+                onPointerDown: (e) {
+                  _fingers[e.pointer] = e.position;
+                  if (_fingers.length == 2) {
+                    _pinchDist = _fingerDist;
+                    _pinchScale = scale;
+                    setState(() => _pinching = true);
+                  }
+                },
+                onPointerMove: (e) {
+                  if (!_fingers.containsKey(e.pointer)) return;
+                  _fingers[e.pointer] = e.position;
+                  if (_fingers.length >= 2 && _pinchDist > 10) {
+                    setState(() => _scale =
+                        (_pinchScale * _fingerDist / _pinchDist)
+                            .clamp(0.7, maxScale)
+                            .toDouble());
+                  }
+                },
+                onPointerUp: (e) => _fingerUp(store, e.pointer),
+                onPointerCancel: (e) => _fingerUp(store, e.pointer),
+                child: GestureDetector(
                 behavior: HitTestBehavior.deferToChild,
-                onPanUpdate: (d) =>
-                    setState(() => _pos = clampPos((_pos ?? pos) + d.delta)),
+                onPanUpdate: (d) {
+                  if (_pinching) return;
+                  setState(() =>
+                      _pos = clampPos((_pos ?? pos) + d.delta));
+                },
                 onPanEnd: (_) {
                   final p = _pos;
-                  if (p == null) return;
-                  final cal = _cal(store);
-                  cal['x'] = p.dx;
-                  cal['y'] = p.dy;
-                  store.state.extra['goalCal'] = cal;
-                  store.touch();
+                  if (p != null) _save(store, {'x': p.dx, 'y': p.dy});
                 },
                 child: AnimatedSize(
             duration: const Duration(milliseconds: 240),
@@ -234,15 +307,17 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
             alignment: Alignment.topRight,
             child: !_open
                 ? const SizedBox(width: 0, height: 0)
-                : Padding(
-                    padding: EdgeInsets.zero,
+                : SizedBox(
+                    width: w * scale,
+                    child: FittedBox(
+                    fit: BoxFit.fitWidth,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(22),
                       child: BackdropFilter(
                         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                         child: Container(
                           width: w,
-                          constraints: BoxConstraints(maxHeight: maxH),
+                          constraints: BoxConstraints(maxHeight: maxH / scale),
                           padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
                           decoration: BoxDecoration(
                             color: panel,
@@ -250,6 +325,9 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                             border: Border.all(color: border),
                           ),
                           child: SingleChildScrollView(
+                            physics: _pinching
+                                ? const NeverScrollableScrollPhysics()
+                                : null,
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,8 +423,10 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                         ),
                       ),
                     ),
+                    ),
                   ),
           ),
+              ),
               ),
             ),
           ],

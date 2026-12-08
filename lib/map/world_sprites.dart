@@ -30,6 +30,8 @@ class WorldSprites {
     'dune_b',
     'dune_c',
     'dune_d',
+    'dune_e',
+    'thorn_dry',
   ];
 
   static final Map<String, ui.Image> _imgs = {};
