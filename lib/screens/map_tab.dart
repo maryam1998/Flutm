@@ -21,6 +21,7 @@ import '../state/theme_store.dart';
 import '../theme/web_palette.dart';
 import '../widgets/ambient_sound_button.dart';
 import '../widgets/backup_section.dart';
+import '../widgets/map_beliefs_panel.dart';
 import '../widgets/map_calendar_strip.dart';
 import '../widgets/map_video_overlay.dart';
 import '../widgets/finish_reward.dart';
@@ -531,6 +532,13 @@ class _MapTabState extends State<MapTab> {
 
           // ویدیوی گره‌ها روی نقشه
           const MapVideoOverlay(),
+
+          // دکمه‌ی تقویمِ «مسیر باورها» (زیرِ دکمه‌ی صدا) + پنلِ شناور
+          Positioned(
+            right: 16,
+            top: MediaQuery.paddingOf(context).top + 16 + 52,
+            child: MapBeliefsPanel(dark: isDark),
+          ),
 
           // تقویمِ نواریِ سمتِ راست (از تنظیمات روشن می‌شود)
           if (store.state.extra[kMapCalendarKey] == true)
