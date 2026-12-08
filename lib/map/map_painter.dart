@@ -20,6 +20,7 @@ import 'foot_shape.dart';
 import 'geometry.dart' as geo;
 import 'hit_registry.dart';
 import 'map_ops.dart';
+import 'dirt_road.dart';
 import 'plant_painter.dart';
 import 'spirits.dart';
 import 'today_focus.dart';
@@ -2666,10 +2667,21 @@ class MapPainter extends CustomPainter {
 
     // جاده‌ی خاکی که زیرِ نقطه‌ها کم‌کم ظاهر می‌شود
     if (p > 0) {
-      final body = Color.lerp(dirt, col, 0.18)!;
-      c.drawPath(path,
-          _stroke(Color.lerp(dirt, Colors.white, 0.35)!, w * (0.6 + 0.55 * p), 0.8 * p));
-      c.drawPath(path, _stroke(body, w * (0.4 + 0.5 * p), p));
+      DirtRoad.ensure();
+      if (DirtRoad.ready) {
+        DirtRoad.paint(c, path, w * (0.5 + 0.7 * p), 'br:${a.id}',
+            alpha: math.min(1.0, p * 1.8),
+            dark: isDark,
+            tint: col,
+            detail: cam.scale >= 0.3 ? 1.0 : 0.0);
+      } else {
+        final body = Color.lerp(dirt, col, 0.18)!;
+        c.drawPath(
+            path,
+            _stroke(Color.lerp(dirt, Colors.white, 0.35)!,
+                w * (0.6 + 0.55 * p), 0.8 * p));
+        c.drawPath(path, _stroke(body, w * (0.4 + 0.5 * p), p));
+      }
     }
     if (p >= 1) return;
 
@@ -2734,6 +2746,14 @@ class MapPainter extends CustomPainter {
     const w = kMainRoadWidth;
     final dirt = isDark ? const Color(0xFF7A6747) : const Color(0xFFD2A869);
     final dust = Color.lerp(col, dirt, 0.55) ?? dirt;
+    // جاده‌ی خاکیِ نقاشی‌شده (بافتِ تصویر + حاشیه‌ی ارگانیکِ بر پایه‌ی seed)
+    DirtRoad.ensure();
+    if (DirtRoad.ready) {
+      canvas.drawPath(path, _stroke(dust, w + 14, 0.16));
+      DirtRoad.paint(canvas, path, w, 'main:${g.id}',
+          dark: isDark, tint: col, detail: cam.scale >= 0.2 ? 1.0 : 0.0);
+      return;
+    }
     final body = isDark
         ? Color.lerp(dirt, Colors.black, 0.12)!
         : Color.lerp(dirt, Colors.white, 0.12)!;

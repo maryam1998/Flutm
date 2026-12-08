@@ -17,6 +17,7 @@ import 'seeded.dart';
 import 'sky_weather.dart' show paintNaturalCloud;
 import 'wind.dart' show windSway;
 import 'walk_marks.dart';
+import 'world_sprites.dart';
 
 /// جاده‌ی آسفالتِ تنه‌ی هدف (من ← هدف) روی نقشه‌ی دوبعدی کشیده شود؟
 /// false = بینِ «من» و هدف آسفالت نیست (نقشه شلوغ نمی‌شود). جاده، ماشین، چراغ،
@@ -1070,18 +1071,35 @@ class WorldLayer {
           final w = 150 * sz;
           if (_sceneryBlocked(o, w * 0.55, me, frs)) continue;
           final lean = (_hf(ix, iy, seed, 35.0) - 0.5) * 0.3;
-          _sceneryDune(c, o, w, dark, lean);
-          if (_hf(ix, iy, seed, 36.0) > 0.5) {
-            _sceneryDune(c, o + Offset(w * 0.55, w * 0.08), w * 0.55, dark,
-                -lean);
+          if (WorldSprites.has('hill')) {
+            // تپه در لایه‌ی پشتی با عمقِ مناسب؛ دورِ جاده‌ها و هدف‌ها
+            WorldSprites.draw(c, 'hill', o, w * 0.62,
+                flip: _hf(ix, iy, seed, 35.0) > 0.5, shadowW: 0.0,
+                shadow: false);
+            if (_hf(ix, iy, seed, 36.0) > 0.5) {
+              WorldSprites.draw(c, 'hill', o + Offset(w * 0.7, w * 0.1),
+                  w * 0.34,
+                  flip: true, shadow: false);
+            }
+          } else {
+            _sceneryDune(c, o, w, dark, lean);
+            if (_hf(ix, iy, seed, 36.0) > 0.5) {
+              _sceneryDune(c, o + Offset(w * 0.55, w * 0.08), w * 0.55, dark,
+                  -lean);
+            }
           }
         } else if (pick < 0.50) {
           // سنگ‌چین (+ چند سنگِ کوچک)
           if (!vv.inflate(60).contains(o)) continue;
           if (_sceneryBlocked(o, 24, me, frs)) continue;
-          _sceneryCairn(c, o, sz, dark);
-          final r2 = _hf(ix, iy, seed, 37.0);
-          _sceneryCairn(c, o + Offset(-26 - r2 * 14, 6), 0.45 * sz, dark);
+          if (WorldSprites.has('rocks')) {
+            WorldSprites.draw(c, 'rocks', o, 26 * sz,
+                flip: _hf(ix, iy, seed, 37.0) > 0.5, shadowW: 0.5);
+          } else {
+            _sceneryCairn(c, o, sz, dark);
+            final r2 = _hf(ix, iy, seed, 37.0);
+            _sceneryCairn(c, o + Offset(-26 - r2 * 14, 6), 0.45 * sz, dark);
+          }
         } else if (pick < 0.62) {
           // چادر
           if (!vv.inflate(80).contains(o)) continue;
@@ -1092,6 +1110,21 @@ class WorldLayer {
           if (!vv.inflate(160).contains(o)) continue;
           _sceneryWind(
               c, o, t, _hf(ix, iy, seed, 38.0), dark, 0.9 + sz * 0.3);
+        } else if (pick < 0.94 && WorldSprites.has('cactus')) {
+          // کاکتوس (گاهی کنارِ یک بوته‌ی خشک)
+          if (!vv.inflate(80).contains(o)) continue;
+          if (_sceneryBlocked(o, 30, me, frs)) continue;
+          WorldSprites.draw(c, 'cactus', o, 40 * sz,
+              flip: _hf(ix, iy, seed, 39.0) > 0.5, shadowW: 0.5);
+          if (WorldSprites.has('tumbleweed') && _hf(ix, iy, seed, 40.0) > 0.5) {
+            WorldSprites.draw(c, 'tumbleweed', o + Offset(26 * sz, 4), 15 * sz,
+                shadowW: 0.5);
+          }
+        } else if (WorldSprites.has('tumbleweed')) {
+          if (!vv.inflate(60).contains(o)) continue;
+          if (_sceneryBlocked(o, 20, me, frs)) continue;
+          WorldSprites.draw(c, 'tumbleweed', o, 20 * sz,
+              flip: _hf(ix, iy, seed, 41.0) > 0.5, shadowW: 0.5);
         }
       }
     }
@@ -1166,6 +1199,11 @@ class WorldLayer {
     }
 
     // ── زمینِ خشک ──
+    WorldSprites.ensure();
+    WorldSprites.dark = isDark;
+    if (WorldSprites.sandReady && !lod) {
+      WorldSprites.paintSand(canvas, vv, opacity: isDark ? 0.5 : 0.62);
+    }
     canvas.drawRect(
         vv,
         _fill(isDark
@@ -1389,6 +1427,11 @@ class WorldLayer {
   // ───────────── اجزا ─────────────
 
   static void _grass(Canvas c, _El e, double p, double t) {
+    if (WorldSprites.has('grass_patch')) {
+      WorldSprites.draw(c, 'grass_patch', Offset(e.x, e.y), 15 * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.3);
+      return;
+    }
     final s = e.s * p;
     final sw = windSway(t, e.x, e.a) * 2.2 * s;
     final col = _kGreens[e.v % 4][0];
@@ -1400,6 +1443,12 @@ class WorldLayer {
   }
 
   static void _flower(Canvas c, _El e, double p, double t) {
+    if (WorldSprites.has('flowers')) {
+      final sw = windSway(t, e.x, e.a) * 0.05;
+      WorldSprites.draw(c, 'flowers', Offset(e.x, e.y), 17 * e.s * p,
+          flip: e.v.isOdd, lean: sw, alpha: p * 1.6, shadowW: 0.4);
+      return;
+    }
     final s = e.s * p;
     final sw = windSway(t, e.x, e.a) * 1.8 * s;
     final top = Offset(e.x + sw, e.y - 12 * s);
@@ -1414,6 +1463,11 @@ class WorldLayer {
   }
 
   static void _bush(Canvas c, _El e, double p) {
+    if (WorldSprites.has('grass_patch')) {
+      WorldSprites.draw(c, 'grass_patch', Offset(e.x, e.y), 21 * e.s * p,
+          flip: e.v.isEven, alpha: p * 1.6, shadowW: 0.45);
+      return;
+    }
     final s = e.s * p;
     final g = _kGreens[e.v % 4];
     c.drawOval(
@@ -1426,6 +1480,14 @@ class WorldLayer {
   }
 
   static void _tree(Canvas c, _El e, double p, double t) {
+    const kinds = ['oak', 'oak', 'blossom_tree', 'palm'];
+    final tk = kinds[e.v % kinds.length];
+    if (WorldSprites.has(tk)) {
+      final sw = math.sin(t * 1.1 + e.a) * 0.018;
+      WorldSprites.draw(c, tk, Offset(e.x, e.y), 48 * e.s * p,
+          flip: e.v.isOdd, lean: sw, alpha: p * 1.6, shadowW: 0.5);
+      return;
+    }
     final s = e.s * p;
     final g = _kGreens[e.v % 4];
     final sw = math.sin(t * 1.1 + e.a) * 1.6 * s;
@@ -1442,6 +1504,11 @@ class WorldLayer {
   }
 
   static void _pine(Canvas c, _El e, double p) {
+    if (WorldSprites.has('oak')) {
+      WorldSprites.draw(c, 'oak', Offset(e.x, e.y), 40 * e.s * p,
+          flip: e.v.isEven, alpha: p * 1.6, shadowW: 0.5);
+      return;
+    }
     final s = e.s * p;
     final g = _kGreens[(e.v + 1) % 4];
     c.drawOval(
@@ -1464,6 +1531,11 @@ class WorldLayer {
   }
 
   static void _rock(Canvas c, _El e, double p) {
+    if (WorldSprites.has('rocks')) {
+      WorldSprites.draw(c, 'rocks', Offset(e.x, e.y), 12 * e.s * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.5);
+      return;
+    }
     final s = e.s * p;
     c.drawOval(
         Rect.fromCenter(

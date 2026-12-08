@@ -38,6 +38,8 @@ flutter:
     - assets/icon-192.png
     - assets/coin.wav
     - assets/ambient/
+    - assets/roads/
+    - assets/world/
   fonts:
     - family: Vazirmatn
       fonts:
