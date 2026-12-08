@@ -28,6 +28,7 @@ import 'user_state.dart';
 import 'wind.dart' show windSway;
 import 'walker_photos.dart';
 import 'world_painter.dart';
+import 'world_sprites.dart';
 import '../widgets/emoji_stack.dart' show isTextIcon;
 
 const kLabelRtlAnchor = false;
@@ -2657,6 +2658,35 @@ class MapPainter extends CustomPainter {
     return (n / _kRoadFullDays).clamp(0.0, 1.0).toDouble();
   }
 
+  /// فلشِ جهتِ مسیر (از ریشه به سر): چند «>»ی کوچک با فاصله + یک فلشِ نزدیکِ سر
+  void _dirArrows(Canvas c, Path path, Color col, double size, double op) {
+    final line = _stroke(col, math.max(1.5, size * 0.28), op);
+    void chevron(Offset pos, Offset v, double sz) {
+      final ang = math.atan2(v.dy, v.dx);
+      c.save();
+      c.translate(pos.dx, pos.dy);
+      c.rotate(ang);
+      final ch = Path()
+        ..moveTo(-sz, -sz * 0.72)
+        ..lineTo(0, 0)
+        ..lineTo(-sz, sz * 0.72);
+      c.drawPath(ch, line);
+      c.restore();
+    }
+
+    for (final m in path.computeMetrics()) {
+      if (m.length < size * 4) continue;
+      final n = math.max(1, (m.length / 130).floor());
+      for (var i = 0; i < n; i++) {
+        final d = m.length * (i + 0.5) / n;
+        final tg = m.getTangentForOffset(d);
+        if (tg != null) chevron(tg.position, tg.vector, size * 0.85);
+      }
+      final te = m.getTangentForOffset(m.length - size * 1.6);
+      if (te != null) chevron(te.position, te.vector, size * 1.15);
+    }
+  }
+
   /// مسیرِ شاخه/زیرشاخه: اول نقطه‌چینِ باریک و کم‌رنگ، بعد ردپای شنیِ متحرک،
   /// و با تکرار کم‌کم جاده‌ی خاکیِ باریک
   void _branchRoad(Canvas c, Path path, Color col, double baseW, ActionNode a,
@@ -2681,6 +2711,32 @@ class MapPainter extends CustomPainter {
             _stroke(Color.lerp(dirt, Colors.white, 0.35)!,
                 w * (0.6 + 0.55 * p), 0.8 * p));
         c.drawPath(path, _stroke(body, w * (0.4 + 0.5 * p), p));
+      }
+    }
+    // سلسله‌مراتب: خط‌چینِ مرکزی + فلشِ جهت (هدف ← شاخه ← زیرشاخه)
+    if (cam.scale >= 0.3) {
+      final k = (1.0 - depth * 0.18).clamp(0.55, 1.0).toDouble();
+      if (p >= 1) {
+        drawDashed(c, path, _stroke(col, 1.3, 0.38), [5, 6]);
+      }
+      _dirArrows(c, path, col, 6.5 * k, 0.78);
+      // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
+      if (p >= 0.35 && WorldSprites.has('branch')) {
+        final ms = path.computeMetrics().toList();
+        if (ms.isNotEmpty) {
+          final m = ms.first;
+          final tg = m.getTangentForOffset(m.length * 0.58);
+          if (tg != null) {
+            final side = a.id.hashCode.isEven ? -1.0 : 1.0;
+            final v = tg.vector;
+            final off = w * 0.5 + 24;
+            final pos = tg.position + Offset(-v.dy * side, v.dx * side) * off;
+            WorldSprites.draw(c, 'branch', pos,
+                (20 - depth * 3).clamp(11, 20).toDouble() * math.min(1.0, p * 1.6),
+                flip: a.id.hashCode.isOdd, shadowW: 0.3,
+                alpha: math.min(1.0, p * 1.6));
+          }
+        }
       }
     }
     if (p >= 1) return;

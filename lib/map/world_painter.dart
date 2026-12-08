@@ -424,6 +424,8 @@ double _baseHours(int k) {
       return 650;
     case 10:
       return 210;
+    case 13:
+      return 18;
     default:
       return 100;
   }
@@ -590,6 +592,16 @@ _GPlan _genGoalPlan(String gid, int seed) {
     pl.els.add(_GEl(10, ld, ls * 26.0, 1.0, _hr(210 + R() * 120), 0, R() * 6));
     ls = -ls;
     ld += 170 + R() * 60;
+  }
+  // شاخه‌ی شکوفه کنارِ جاده، با فاصله‌ی امن از خطِ جاده (مسیر را نمی‌بندد).
+  // دانه‌ی جدا دارد تا چیدمانِ بقیه‌ی المان‌ها عوض نشود.
+  final rb = seeded('w3-$seed-$gid');
+  var bd = 130 + rb() * 80;
+  while (bd < 4200) {
+    final side = rb() < 0.5 ? -1.0 : 1.0;
+    pl.els.add(_GEl(13, bd, side * (44 + rb() * 100), 0.8 + rb() * 0.5,
+        _hr(14 + rb() * 40), (rb() * 1000).floor(), rb() * 6.28));
+    bd += 190 + rb() * 150;
   }
   return pl;
 }
@@ -1341,7 +1353,9 @@ class WorldLayer {
         } else if (e.sd > f.rl - 6) {
           continue;
         }
-        if (lod && (e.k == 0 || e.k == 1 || e.k == 6 || e.k == 7)) continue;
+        if (lod && (e.k == 0 || e.k == 1 || e.k == 6 || e.k == 7 || e.k == 13)) {
+          continue;
+        }
         final p = _ease((f.gm - e.at) / _rampMin(e.k));
         if (p < 0.02) continue;
         final a = f.road.ang(e.sd);
@@ -1381,6 +1395,9 @@ class WorldLayer {
           break;
         case 7:
           _mushroom(canvas, e, p);
+          break;
+        case 13:
+          _twig(canvas, e, p, t);
           break;
         case 8:
           _hay(canvas, e, p);
@@ -1462,6 +1479,13 @@ class WorldLayer {
     c.drawCircle(top, 1.7 * s, _fill(const Color(0xFFFFD54F)));
   }
 
+  static void _twig(Canvas c, _El e, double p, double t) {
+    if (!WorldSprites.has('branch')) return;
+    final sw = windSway(t, e.x, e.a) * 0.04;
+    WorldSprites.draw(c, 'branch', Offset(e.x, e.y), 30 * e.s * p,
+        flip: e.v.isOdd, lean: sw, alpha: p * 1.6, shadowW: 0.35);
+  }
+
   static void _bush(Canvas c, _El e, double p) {
     if (WorldSprites.has('grass_patch')) {
       WorldSprites.draw(c, 'grass_patch', Offset(e.x, e.y), 21 * e.s * p,
@@ -1480,7 +1504,7 @@ class WorldLayer {
   }
 
   static void _tree(Canvas c, _El e, double p, double t) {
-    const kinds = ['oak', 'oak', 'blossom_tree', 'palm'];
+    const kinds = ['oak', 'oak', 'blossom_tree'];
     final tk = kinds[e.v % kinds.length];
     if (WorldSprites.has(tk)) {
       final sw = math.sin(t * 1.1 + e.a) * 0.018;
@@ -1729,6 +1753,39 @@ class WorldLayer {
             width: w * 0.5 * rp,
             height: h * 0.4 * rp),
         _stroke(Color.fromRGBO(255, 255, 255, (1 - rp) * 0.55), 1.2));
+    _oasis(c, e, p, t, w, h);
+  }
+
+  /// واحه: نخل‌ها فقط دورِ برکه می‌آیند (نخل جزو درخت‌های معمولیِ جاده نیست)؛
+  /// چمن و گلِ کنارِ آب هم جای ثابت دارند (بر پایه‌ی seed همین برکه).
+  static void _oasis(Canvas c, _El e, double p, double t, double w, double h) {
+    if (p < 0.12) return;
+    final fl = e.v.isOdd ? 1.0 : -1.0;
+    if (WorldSprites.has('grass_patch')) {
+      WorldSprites.draw(c, 'grass_patch', Offset(e.x - w * 0.42 * fl, e.y + h * 0.22),
+          15 * e.s * p,
+          flip: fl > 0, alpha: p * 1.6, shadowW: 0.3);
+      WorldSprites.draw(c, 'grass_patch', Offset(e.x + w * 0.2 * fl, e.y + h * 0.44),
+          12 * e.s * p,
+          flip: fl < 0, alpha: p * 1.6, shadowW: 0.3);
+    }
+    if (WorldSprites.has('palm')) {
+      final sw = math.sin(t * 0.9 + e.a) * 0.02;
+      // پشتِ آب
+      WorldSprites.draw(c, 'palm', Offset(e.x - w * 0.26 * fl, e.y - h * 0.3),
+          54 * e.s * p,
+          flip: fl > 0, lean: sw, alpha: p * 1.6, shadowW: 0.4);
+      if (e.s > 0.95) {
+        WorldSprites.draw(c, 'palm', Offset(e.x + w * 0.38 * fl, e.y - h * 0.16),
+            44 * e.s * p,
+            flip: fl < 0, lean: -sw, alpha: p * 1.6, shadowW: 0.4);
+      }
+      if (e.s > 1.25) {
+        WorldSprites.draw(c, 'palm', Offset(e.x + w * 0.02, e.y + h * 0.52),
+            32 * e.s * p,
+            flip: fl > 0, lean: sw, alpha: p * 1.6, shadowW: 0.4);
+      }
+    }
   }
 
   static void _field(Canvas c, _El e, double p) {
