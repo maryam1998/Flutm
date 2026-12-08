@@ -473,10 +473,10 @@ class MapPainter extends CustomPainter {
     canvas.translate(cam.x, cam.y);
     canvas.scale(cam.scale);
     // دنیای در حال رشد (زمین سرسبز، جاده، خانه، ماشین…) زیرِ همه‌ی نقشه
-    WorldLayer.paint(canvas, state, cam, size, _t, isDark);
+    WorldLayer.paint(canvas, state, cam, size, _t, isDark, isOnTop: isOnTop);
     // موجِ شکرگزاری + درخت/چشمه‌هایی که با شکرگزاری زنده می‌شوند (زیرِ جاده‌ها)
     final spSc = cam.scale <= 0 ? 1.0 : cam.scale;
-    if (state.extra['worldOff'] != true) {
+    if (state.extra['worldOff'] != true && worldCutoffOrd == null) {
       MapSpirits.paintLife(
           canvas,
           state,

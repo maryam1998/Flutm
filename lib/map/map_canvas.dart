@@ -10,6 +10,7 @@ import 'draw_utils.dart';
 import 'hit_registry.dart';
 import 'map_interaction.dart';
 import 'map_painter.dart';
+import 'world_painter.dart' show WorldLayer;
 
 class MapCanvas extends StatefulWidget {
   const MapCanvas({
@@ -85,6 +86,9 @@ class _MapCanvasState extends State<MapCanvas>
       onEditFootNote: widget.onEditFootNote,
     );
     WidgetsBinding.instance.addObserver(this);
+    // «دیده‌شدنِ رشد» ذخیره شود تا دفعه‌ی بعد انیمیشنِ تکراری نیاید
+    final st = context.read<MapStore>();
+    WorldLayer.onSeenChanged = st.touch;
   }
 
   @override
@@ -94,6 +98,7 @@ class _MapCanvasState extends State<MapCanvas>
 
   @override
   void dispose() {
+    WorldLayer.onSeenChanged = null;
     WidgetsBinding.instance.removeObserver(this);
     _touch.reset();
     _touch.dispose();

@@ -11,6 +11,7 @@ import '../map/map_canvas.dart';
 import '../map/map_ops.dart';
 import '../map/today_focus.dart';
 import '../map/walk_view.dart';
+import '../map/world_painter.dart' show WorldLayer;
 import '../map/sky_weather.dart';
 import '../models/jalali.dart';
 import '../models/map_models.dart';
@@ -30,6 +31,7 @@ import 'add_goal_dialog.dart';
 import 'edit_sheet.dart';
 import 'foot_stats_sheet.dart';
 import 'goals_sheet.dart';
+import 'growth_timeline_page.dart';
 import 'help_dialog.dart';
 import 'settings_sheet.dart';
 import 'time_sheet.dart';
@@ -46,6 +48,7 @@ class _MapTabState extends State<MapTab> {
   final bounds = MapBoundsBox();
   late final MapStore _store;
   bool _resizeMode = false;
+  bool _isDarkNow = false;
 
   @override
   void initState() {
@@ -319,6 +322,7 @@ class _MapTabState extends State<MapTab> {
         ? sky!.ground.computeLuminance() < 0.4
         : Theme.of(context).brightness == Brightness.dark;
     final wp = isDark ? WebPalette.dark : WebPalette.light;
+    _isDarkNow = isDark;
     final ink = wp.textMain;
     // روشن = سفید (یا رنگِ زمینِ ساعت در حالتِ خودکار)؛ با تصویر/ویدیو/رنگ دلخواه شفاف
     final Color mapBg = bgStore.overridesBackdrop
@@ -583,6 +587,43 @@ class _MapTabState extends State<MapTab> {
               ),
             ),
 
+          // نوشته‌ی کوچکِ «تازه رشد کرد» وقتی بعد از ثبتِ تمرین به نقشه برمی‌گردی
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 92,
+            child: SafeArea(
+              top: false,
+              child: IgnorePointer(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: WorldLayer.freshCount,
+                  builder: (_, n, __) => AnimatedOpacity(
+                    duration: const Duration(milliseconds: 500),
+                    opacity: n > 0 ? 1.0 : 0.0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: wp.panelBg.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFFC9962B)),
+                        ),
+                        child: Text(
+                          '✨ ${toFa(n > 0 ? n : 1)} چیزِ تازه در نقشه‌ات رشد کرد',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: wp.textMain),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
           // نوار ابزار پایین — دکمه‌ی تنظیمات اضافه شد
           Positioned(
             left: 8,
@@ -621,6 +662,7 @@ class _MapTabState extends State<MapTab> {
                     ),
                     _toolBtn(
                         Icons.stars_outlined, 'نشانه', ink, store.addRing),
+                    _toolBtn(Icons.timeline, 'رشد من', ink, _openGrowth),
                     _toolBtn(
                       Icons.settings,
                       'تنظیمات',
@@ -633,6 +675,19 @@ class _MapTabState extends State<MapTab> {
             ),
           ),
         ],
+      ),
+    ));
+  }
+
+  /// «رشدِ من»: نقشه در شروع در برابرِ امروز + تایم‌لاینِ رشد
+  void _openGrowth() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => GrowthTimelinePage(
+        state: _store.state,
+        camX: cam.x,
+        camY: cam.y,
+        camScale: cam.scale,
+        isDark: _isDarkNow,
       ),
     ));
   }
@@ -664,6 +719,8 @@ class _MapTabState extends State<MapTab> {
             context.read<ThemeStore>().setChoice('auto');
           case 'fold':
             store.collapseAll(anyOpen);
+          case 'growth':
+            _openGrowth();
           case 'help':
             showHelpDialog(context);
         }
@@ -686,6 +743,10 @@ class _MapTabState extends State<MapTab> {
             child: row(anyOpen ? Icons.unfold_less : Icons.unfold_more,
                 anyOpen ? 'جمع کردن شاخه‌ها' : 'باز کردن شاخه‌ها'),
           ),
+        PopupMenuItem<String>(
+          value: 'growth',
+          child: row(Icons.timeline, 'رشدِ من (قبل و بعد)'),
+        ),
         PopupMenuItem<String>(
           value: 'help',
           child: row(Icons.help_outline, 'راهنما'),

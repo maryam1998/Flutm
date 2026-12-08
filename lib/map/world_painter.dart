@@ -51,17 +51,37 @@ double _ease(double x) {
   return t * t * (3 - 2 * t);
 }
 
+/// «نقشه در گذشته»: اگر مقدار داشته باشد (مثلاً ۱۴۰۵۰۷۱۸) فقط کارِ ثبت‌شده تا
+/// پایانِ همان روز حساب می‌شود. فقط موقعِ کشیدنِ صفحه‌ی «رشدِ من» ست می‌شود.
+int? worldCutoffOrd;
+
+int _jkOrdW(String k) {
+  final p = k.split('-');
+  if (p.length != 3) return 0;
+  return (int.tryParse(p[0]) ?? 0) * 10000 +
+      (int.tryParse(p[1]) ?? 0) * 100 +
+      (int.tryParse(p[2]) ?? 0);
+}
+
 /// دقیقه‌های کارِ یک شاخه (ثبت‌شده + تایمرِ روشن) به‌همراهِ همه‌ی زیرشاخه‌هایش
 double actionTotalMinutes(ActionNode a) {
   var sec = 0.0;
-  for (final v in a.time.values) {
-    if (v is num) sec += v.toDouble();
+  final cut = worldCutoffOrd;
+  for (final e in a.time.entries) {
+    final v = e.value;
+    if (v is! num) continue;
+    if (cut != null && _jkOrdW(e.key) > cut) continue;
+    sec += v.toDouble();
   }
   final ts = a.timerStart ?? 0;
-  if (ts > 0) sec += (DateTime.now().millisecondsSinceEpoch - ts) / 1000.0;
+  if (cut == null && ts > 0) {
+    sec += (DateTime.now().millisecondsSinceEpoch - ts) / 1000.0;
+  }
   var m = sec / 60.0;
   // تخمینِ زمان: شاخه‌ی بدونِ زیرشاخه که طبقِ تخمین پیش می‌رود سرسبزتر می‌شود
-  if (a.children.isEmpty) m += (nodeGreen(a) ?? 0.0) * kEstGreenMinutes;
+  if (cut == null && a.children.isEmpty) {
+    m += (nodeGreen(a) ?? 0.0) * kEstGreenMinutes;
+  }
   for (final k in a.children) {
     m += actionTotalMinutes(k);
   }
@@ -408,9 +428,10 @@ class _Fr {
 }
 
 class _Dr {
-  _Dr(this.e, this.p);
+  _Dr(this.e, this.p, [this.glow = 0.0]);
   final _El e;
   final double p;
+  final double glow; // افکتِ «تازه رشد کرد» (۰..۱)
 }
 
 double _kindRadius(int k) {
@@ -746,6 +767,25 @@ class WorldLayer {
   static double _minutes = 0;
   static Map<String, double> _goalMin = {};
   static int _minMs = 0;
+  static int? _cacheCut;
+  static MapState? _cacheState;
+
+  // ── انیمیشنِ «تازه رشد کرده‌ها» وقتی کاربر به نقشه برمی‌گردد ──
+  static Map<String, double>? _seen; // دقیقه‌ی هر هدف در آخرین دیدنِ نقشه
+  static MapState? _seenOwner;
+  static Map<String, double>? _animFrom;
+  static int _animStartMs = 0;
+  static int _lastPaintMs = 0;
+  static bool _wasTop = false;
+  static double _animA = 0;
+  static int _freshN = 0;
+  static const int _animDurMs = 3600;
+
+  /// تعدادِ المان‌های تازه‌رشدکرده‌ی داخلِ دیدِ فعلی (۰ = انیمیشن در کار نیست)
+  static final ValueNotifier<int> freshCount = ValueNotifier<int>(0);
+
+  /// بعد از اینکه «دیده شد» ثبت شد صدا زده می‌شود (برای ذخیره‌ی حالت)
+  static void Function()? onSeenChanged;
 
   // ── جاده‌های آبادی: چند جاده‌ی آسفالتِ تصادفی دور از مسیرِ هدف‌ها ──
   static List<_Town> _towns = const [];
@@ -836,7 +876,13 @@ class WorldLayer {
 
   static void _refresh(MapState s) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _minMs <= 300) return;
+    if (now - _minMs <= 300 &&
+        _cacheCut == worldCutoffOrd &&
+        identical(_cacheState, s)) {
+      return;
+    }
+    _cacheCut = worldCutoffOrd;
+    _cacheState = s;
     final gm = <String, double>{};
     var tot = 0.0;
     for (final g in s.goals) {
@@ -1244,8 +1290,111 @@ class WorldLayer {
     }
   }
 
+  static void _saveSeen(MapState s) {
+    final m = _seen;
+    if (m == null) return;
+    s.extra['worldSeen'] = {
+      for (final e in m.entries) e.key: (e.value * 100).round() / 100.0
+    };
+    onSeenChanged?.call();
+  }
+
+  /// تشخیصِ «برگشت به نقشه» و شروع/پایانِ انیمیشنِ رشد. فقط وقتی کار می‌کند که
+  /// نقشه‌ی اصلی (isOnTop داده شده) و نه صفحه‌ی گذشته کشیده می‌شود.
+  static void _growthTick(MapState s, bool Function()? isOnTop) {
+    if (isOnTop == null || worldCutoffOrd != null) {
+      _animFrom = null;
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final top = isOnTop();
+    final returned = (top && !_wasTop) || (now - _lastPaintMs > 1500);
+    _wasTop = top;
+    _lastPaintMs = now;
+    if (!identical(_seenOwner, s)) {
+      _seenOwner = s;
+      _animFrom = null;
+      final raw = s.extra['worldSeen'];
+      if (raw is Map) {
+        _seen = {
+          for (final e in raw.entries)
+            if (e.value is num) '${e.key}': (e.value as num).toDouble()
+        };
+      } else {
+        // اولین بار: همین حالت «دیده‌شده» حساب می‌شود (انیمیشنِ الکی نمی‌آید)
+        _seen = Map<String, double>.of(_goalMin);
+        _saveSeen(s);
+      }
+    }
+    final seen = _seen!;
+    if (_animFrom == null) {
+      if (!top) return;
+      var diff = false;
+      for (final e in _goalMin.entries) {
+        final sv = seen[e.key];
+        if (sv == null) {
+          seen[e.key] = e.value; // هدفِ تازه: از صفر شروع شده
+          continue;
+        }
+        final d = e.value - sv;
+        if (d > (returned ? 0.2 : 4.0)) diff = true;
+        if (d < -0.2) seen[e.key] = e.value; // زمان کم شده؛ فقط هم‌گام شو
+      }
+      if (diff) {
+        _animFrom = Map<String, double>.of(seen);
+        _animStartMs = now + 500;
+        _animA = 0;
+      }
+      return;
+    }
+    final raw = (now - _animStartMs) / _animDurMs;
+    if (raw >= 1.0) {
+      seen
+        ..clear()
+        ..addAll(_goalMin);
+      _animFrom = null;
+      _animA = 0;
+      _saveSeen(s);
+    } else {
+      _animA = raw < 0 ? 0.0 : raw;
+    }
+  }
+
+  /// درخششِ نرمِ زیرِ المانِ تازه‌رشدکرده
+  static void _freshGlow(Canvas c, _El e, double p, double g) {
+    final r = (18 + 16 * p) * e.s;
+    final ctr = Offset(e.x, e.y - r * 0.55);
+    c.drawCircle(
+        ctr,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(ctr, r, [
+            Color.fromRGBO(255, 232, 150, 0.55 * g),
+            const Color.fromRGBO(255, 232, 150, 0.0),
+          ]));
+  }
+
+  /// جرقه‌های کوچکی که از المانِ تازه‌رشدکرده بالا می‌روند
+  static void _freshSparks(Canvas c, _El e, double p, double g, double t) {
+    for (var i = 0; i < 4; i++) {
+      final ph = (t * 0.6 + i * 0.25 + e.a) % 1.0;
+      final ang = e.a + i * 1.57;
+      final pos = Offset(e.x + math.cos(ang) * (9 + 8 * ph) * e.s,
+          e.y - (8 + 34 * ph) * e.s * (p < 0.6 ? 0.6 : p));
+      final al = g * math.sin(math.pi * ph);
+      if (al <= 0.02) continue;
+      final col = Color.fromRGBO(255, 244, 190, al * 0.95);
+      final r = 1.5 * e.s + 0.5;
+      c.drawCircle(pos, r, _fill(col));
+      final ln = _stroke(col, 0.8);
+      c.drawLine(pos - Offset(r * 2.2, 0), pos + Offset(r * 2.2, 0), ln);
+      c.drawLine(pos - Offset(0, r * 2.2), pos + Offset(0, r * 2.2), ln);
+    }
+  }
+
   static void paint(Canvas canvas, MapState s, CameraController cam,
-      Size size, double t, bool isDark) {
+      Size size, double t, bool isDark,
+      {bool Function()? isOnTop}) {
     final sc = cam.scale <= 0 ? 1.0 : cam.scale;
     view = Rect.fromLTWH(
         -cam.x / sc, -cam.y / sc, size.width / sc, size.height / sc);
@@ -1269,6 +1418,8 @@ class WorldLayer {
     if (_gPlans.length > 80) _gPlans.clear();
     final pl = _plan!;
     _refresh(s);
+    _growthTick(s, isOnTop);
+    _freshN = 0;
     final tot = _minutes;
     final lod = sc < 0.22;
     final vv = view.inflate(100);
@@ -1477,7 +1628,20 @@ class WorldLayer {
         if (lod && (e.k == 0 || e.k == 1 || e.k == 6 || e.k == 7 || e.k == 13)) {
           continue;
         }
-        final p = _ease((f.gm - e.at) / _rampMin(e.k));
+        var p = _ease((f.gm - e.at) / _rampMin(e.k));
+        var glow = 0.0;
+        final af = _animFrom;
+        if (af != null && !f.town && f.gi < s.goals.length) {
+          final pg = af[s.goals[f.gi].id];
+          if (pg != null) {
+            final p0 = _ease((pg - e.at) / _rampMin(e.k));
+            if (p - p0 > 0.015) {
+              // از اندازه‌ی قبلی تا اندازه‌ی امروز آرام باز می‌شود (جوانه ← گل)
+              p = p0 + (p - p0) * _ease(_animA);
+              glow = math.sin(math.pi * _animA.clamp(0.0, 1.0));
+            }
+          }
+        }
         if (p < 0.02) continue;
         final a = f.road.ang(e.sd);
         final pos = f.road.pos(e.sd) +
@@ -1488,13 +1652,15 @@ class WorldLayer {
             pos.dy > vv.bottom + 40) {
           continue;
         }
-        tall.add(_Dr(_El(e.k, pos.dx, pos.dy, e.s, e.at, e.v, e.a), p));
+        if (glow > 0.01) _freshN++;
+        tall.add(_Dr(_El(e.k, pos.dx, pos.dy, e.s, e.at, e.v, e.a), p, glow));
       }
     }
     tall.sort((a, b) => a.e.y.compareTo(b.e.y));
     for (final d in tall) {
       final e = d.e;
       final p = d.p;
+      if (d.glow > 0.01) _freshGlow(canvas, e, p, d.glow);
       switch (e.k) {
         case 0:
           _grass(canvas, e, p, t);
@@ -1543,6 +1709,12 @@ class WorldLayer {
           _barn(canvas, e, p);
           break;
       }
+      if (d.glow > 0.01) _freshSparks(canvas, e, p, d.glow, t);
+    }
+    // تعدادِ تازه‌ها برای نوشته‌ی کوچکِ روی نقشه (بعد از فریم، نه وسطِ کشیدن)
+    final fn = _freshN;
+    if (fn != freshCount.value) {
+      Future.microtask(() => freshCount.value = fn);
     }
 
     // ── سورپرایزها: بالن و هواپیما ──
