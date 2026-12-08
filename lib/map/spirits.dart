@@ -34,6 +34,7 @@ const List<MonsterKind> kMonsters = [
   MonsterKind('judge', 'ترس از قضاوت', '👀', 'پشمالوی چشم‌چشمی که نگران نگاه بقیه است'),
   MonsterKind('ocd', 'وسواس', '🌀', 'یک گلوله‌ی فرفری که مدام چک می‌کند'),
   MonsterKind('doubt', 'تردید', '❓', 'هیولای علامت‌سوالی که نمی‌داند برود یا نه'),
+  MonsterKind('fail', 'ترس از شکست', '💔', 'یک گلوله‌ی ترک‌خورده که از اشتباه‌کردن می‌لرزد'),
 ];
 
 MonsterKind? monsterKindOf(String? id) {
@@ -1708,9 +1709,15 @@ class MapSpirits {
       if (geo == null || geo.pts.length < 2) return;
       final r = 17.0 * boost;
       final seed = seedOf(a.id);
-      for (var i = 0; i < list.length; i++) {
-        // چند هیولا روی جاده‌ی شاخه پخش می‌شوند
-        final f = list.length == 1 ? 0.45 : 0.25 + 0.5 * i / (list.length - 1);
+      // فاصله‌ی کافی تا روی هم نیفتند: گام = ۲.۵ برابرِ شعاع، در طولِ جاده
+      var len = 0.0;
+      for (var k = 1; k < geo.pts.length; k++) {
+        len += (geo.pts[k] - geo.pts[k - 1]).distance;
+      }
+      final n = list.length;
+      final step = len <= 0 ? 0.0 : (r * 2.5) / len;
+      for (var i = 0; i < n; i++) {
+        final f = (0.5 + (i - (n - 1) / 2) * step).clamp(0.04, 0.96).toDouble();
         final hp = _along(geo.pts, f);
         final dir = hp.$2;
         final side = i.isEven ? 1.0 : -1.0;
@@ -1725,9 +1732,15 @@ class MapSpirits {
       if (list.isEmpty) return;
       final r = 17.0 * boost;
       final seed = seedOf(id);
+      // ردیفِ افقی زیرِ آیکون، با فاصله‌ی کافی؛ اگر زیاد بود در چند ردیف
+      final gap = r * 2.5;
+      final perRow = math.max(1, math.min(list.length, 4));
       for (var i = 0; i < list.length; i++) {
-        final ang = math.pi * (0.25 + 0.5 * (list.length == 1 ? 0.5 : i / (list.length - 1)));
-        final p = c + Offset(math.cos(ang), math.sin(ang)) * (rad + r * 1.1);
+        final row = i ~/ perRow;
+        final inRow = math.min(perRow, list.length - row * perRow);
+        final col = i - row * perRow;
+        final p = Offset(c.dx + (col - (inRow - 1) / 2) * gap,
+            c.dy + rad + r * 1.3 + row * gap);
         _monster(canvas, list[i].$1, p, r, t, seed + i * 17, dark, list[i].$2);
       }
     }
@@ -1783,6 +1796,8 @@ class MapSpirits {
         return dark ? const Color(0xFFA996E0) : const Color(0xFF9B87D6);
       case 'ocd':
         return dark ? const Color(0xFF74C4BA) : const Color(0xFF62B3AA);
+      case 'fail':
+        return dark ? const Color(0xFFE8A08C) : const Color(0xFFDF8F7A);
       default:
         return dark ? const Color(0xFF8FB0D8) : const Color(0xFF7FA0C9);
     }
@@ -1809,6 +1824,7 @@ class MapSpirits {
     if (type == 'ocd' && !farewell && ((t * 0.7 + ph) % 1.0) < 0.15) {
       jx = math.sin(t * 40) * r * 0.05;
     }
+    if (type == 'fail' && !farewell) jx = math.sin(t * 22 + ph) * r * 0.035;
     final center = c + Offset(jx, bob);
 
     if (bodyA > 0.02) {
@@ -2093,6 +2109,66 @@ class MapSpirits {
                 ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.75 * a));
           _eyes(canvas, r, a, happy ? 'happy' : 'wide', 0.4, 0.27, 0, -0.18);
           _blush(canvas, r, a, 0.26);
+        }
+        break;
+      case 'fail':
+        {
+          // گلوله‌ی ترک‌خورده‌ی لرزان
+          final o = Rect.fromCenter(
+              center: Offset.zero, width: r * 1.95, height: r * 1.85);
+          canvas.drawOval(o, fill);
+          canvas.drawOval(o, line);
+          canvas.drawOval(
+              Rect.fromCenter(
+                  center: Offset(-r * 0.3, -r * 0.45),
+                  width: r * 0.8,
+                  height: r * 0.45),
+              Paint()..color = lite.withValues(alpha: 0.45 * a));
+          if (!happy) {
+            // ترکِ زیگزاگ از بالا
+            canvas.drawPath(
+                Path()
+                  ..moveTo(r * 0.12, -r * 0.92)
+                  ..lineTo(-r * 0.05, -r * 0.62)
+                  ..lineTo(r * 0.16, -r * 0.45)
+                  ..lineTo(-r * 0.02, -r * 0.22),
+                Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = r * 0.08
+                  ..strokeCap = StrokeCap.round
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = _ink.withValues(alpha: 0.75 * a));
+          }
+          _eyes(canvas, r, a, happy ? 'happy' : 'wide', 0.4, 0.2, 0, 0.1);
+          if (!happy) {
+            // دهانِ لرزان
+            final mp = Path()..moveTo(-r * 0.28, r * 0.55);
+            for (var i = 1; i <= 4; i++) {
+              mp.lineTo(-r * 0.28 + i * r * 0.14, r * (i.isOdd ? 0.46 : 0.58));
+            }
+            canvas.drawPath(
+                mp,
+                Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = r * 0.07
+                  ..strokeCap = StrokeCap.round
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = _ink.withValues(alpha: 0.8 * a));
+            // قطره‌ی عرق
+            final q = ((t * 0.6 + ph) % 1.0);
+            final dc = Offset(r * 0.78, -r * 0.5 + q * r * 0.7);
+            canvas.drawPath(
+                Path()
+                  ..moveTo(dc.dx, dc.dy - r * 0.2)
+                  ..quadraticBezierTo(
+                      dc.dx + r * 0.16, dc.dy + r * 0.02, dc.dx, dc.dy + r * 0.14)
+                  ..quadraticBezierTo(
+                      dc.dx - r * 0.16, dc.dy + r * 0.02, dc.dx, dc.dy - r * 0.2),
+                Paint()
+                  ..color = const Color(0xFF8DB4E8)
+                      .withValues(alpha: 0.85 * a * (1 - q).clamp(0.0, 1.0)));
+          }
+          _blush(canvas, r, a, 0.3);
         }
         break;
       default:
