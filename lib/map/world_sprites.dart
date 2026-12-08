@@ -41,6 +41,11 @@ class WorldSprites {
     'flower_violet',
   ];
 
+  static const Set<String> _greenery = {
+    'cactus', 'palm', 'oak', 'blossom_tree', 'flowers', 'olive_bush',
+    'leaf_bush', 'grass_patch', 'grass_blades', 'patch_a', 'patch_b', 'pine',
+  };
+
   static final Map<String, ui.Image> _imgs = {};
   static ui.Image? _sand;
   static Future<void>? _loading;
@@ -116,8 +121,13 @@ class WorldSprites {
     if (flip) c.scale(-1.0, 1.0);
     final a = alpha.clamp(0.0, 1.0).toDouble();
     _p.color = ui.Color.fromRGBO(255, 255, 255, a);
+    // گیاهان در حالتِ تیره هم سرسبز و روشن بمانند؛ بقیه مثلِ قبل
     _p.colorFilter = dark
-        ? const ui.ColorFilter.mode(ui.Color(0xFFB4AEA6), ui.BlendMode.modulate)
+        ? ui.ColorFilter.mode(
+            _greenery.contains(key)
+                ? const ui.Color(0xFFE6E8E0)
+                : const ui.Color(0xFFB4AEA6),
+            ui.BlendMode.modulate)
         : null;
     c.drawImageRect(
         img,
