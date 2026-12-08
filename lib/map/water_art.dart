@@ -208,11 +208,15 @@ class WaterArt {
     return true;
   }
 
+  static const bool kShowRivers = false;
+
   /// رودی که از دلِ برکه بیرون می‌آید. جهت و پیچ‌ها برای هر برکه تصادفی و ثابت است.
   /// [away] نقطه‌ای که رود نباید سمتش برود («من»).
   static void riverFrom(ui.Canvas c, ui.Offset pondAt, double pondW,
       ui.Offset away, int seed, double length, double green, double t, bool dark,
       {bool detail = true}) {
+    // رودهای بلند حذف شد؛ فقط برکه می‌ماند. (برای برگرداندنِ رود: true)
+    if (!kShowRivers) return;
     final sand = _sand, grass = _grass;
     if (sand == null || grass == null || length < 12) return;
     final r = math.Random(seed * 7919 + 17);
