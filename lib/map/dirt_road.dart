@@ -5,16 +5,16 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
-import 'seeded.dart';
-
-/// جاده‌ی خاکیِ نقاشی‌شده: بافتِ خاکِ بدون‌درز (از تصویرِ جاده‌ها) روی یک
-/// پهنای ارگانیک و بر پایه‌ی seed (هر جاده شکلِ حاشیه‌ی خودش را دارد).
+/// جاده‌ی خاکیِ اهداف اصلی: خودِ نقاشیِ جاده (assets/roads/road_strip.png، بریده‌شده
+/// از تصویرِ جاده‌هایی که داده شده) مثل یک نوارِ تصویری روی خط‌وسطِ مسیر خم می‌شود؛
+/// لبه‌ی برجسته‌ی تیره، شانه‌ی روشنِ شن، ردِ پا و سنگ‌ریزه همان نقاشی است.
+/// (شاخه و زیرشاخه جاده‌ی خاکی نیستند؛ آن‌ها نقطه‌چین + فلش‌اند.)
 class DirtRoad {
   DirtRoad._();
 
-  static ui.Image? _tile;
+  static ui.Image? _strip;
   static Future<void>? _loading;
-  static bool get ready => _tile != null;
+  static bool get ready => _strip != null;
 
   static void ensure() {
     _loading ??= _load();
@@ -22,201 +22,164 @@ class DirtRoad {
 
   static Future<void> _load() async {
     try {
-      final data = await rootBundle.load('assets/roads/dirt_tile.png');
+      final data = await rootBundle.load('assets/roads/road_strip.png');
       final codec = await ui.instantiateImageCodec(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
-      _tile = (await codec.getNextFrame()).image;
+      _strip = (await codec.getNextFrame()).image;
     } catch (_) {
-      // فایل نبود: همان رسمِ رنگیِ قبلی می‌ماند
+      // فایل نبود: رسمِ رنگیِ ساده می‌ماند
     }
   }
 
   static ui.Shader? _shader;
-  static double _shaderK = 0;
-  static ui.Shader _tileShader(double k) {
-    if (_shader == null || (_shaderK - k).abs() > 1e-6) {
-      _shaderK = k;
-      final m = Float64List.fromList(
-          [k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      _shader = ui.ImageShader(
-          _tile!, TileMode.mirror, TileMode.mirror, m,
-          filterQuality: FilterQuality.medium);
-    }
-    return _shader!;
+  static ui.Shader _stripShader() {
+    return _shader ??= ui.ImageShader(
+        _strip!,
+        TileMode.mirror, // در طولِ جاده آینه (بدونِ درز)؛ لبه‌ها در عرض ثابت‌اند
+        TileMode.clamp,
+        Float64List.fromList(
+            [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+        filterQuality: FilterQuality.medium);
   }
 
-  // کشِ چندضلعیِ هر جاده (با امضای مسیر، تا هر فریم دوباره ساخته نشود)
-  static final Map<String, _Shape> _cache = {};
+  static final Map<String, _Mesh> _cache = {};
 
-  /// [path] خط‌وسطِ جاده، [width] پهنای بدنه، [key] برای seed و کش،
-  /// [grow] ۰..۱ (برای شاخه‌هایی که کم‌کم جاده می‌شوند)، [tint] هماهنگی با محیط.
+  /// [path] خط‌وسطِ جاده، [width] پهنای جاده (بدنه)، [key] برای کش.
   static void paint(Canvas c, Path path, double width, String key,
       {double alpha = 1.0,
       bool dark = false,
       Color? tint,
       double detail = 1.0}) {
-    if (_tile == null || width <= 0.2 || alpha <= 0.01) return;
-    final shape = _shapeFor(path, width, key);
-    if (shape == null) return;
+    if (_strip == null || width <= 0.2 || alpha <= 0.01) return;
+    final mesh = _meshFor(path, width, key);
+    if (mesh == null) return;
 
-    // ۱) سایه/شانه‌ی نرمِ لبه (ماسه‌ی روشن‌تر دورِ جاده)
-    final shoulder = Paint()
-      ..color = (dark ? const Color(0xFF6B5A3E) : const Color(0xFFEFCB8F))
-          .withOpacity(0.55 * alpha)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(1.2, width * 0.22));
-    c.drawPath(shape.outer, shoulder);
-
-    // ۲) بدنه با بافتِ نقاشی‌شده
-    final body = Paint()
-      ..shader = _tileShader(math.max(0.35, math.min(1.2, width / 60)))
-      ..isAntiAlias = true;
-    final tt = tint ?? Colors.white;
-    final mul = dark
-        ? Color.lerp(const Color(0xFF8C8478), tt, 0.12)!
-        : Color.lerp(Colors.white, tt, 0.14)!;
-    body.colorFilter = ColorFilter.mode(mul, BlendMode.modulate);
-    if (alpha < 0.999) {
-      c.saveLayer(shape.bounds.inflate(4),
-          Paint()..color = Color.fromARGB((255 * alpha).round(), 0, 0, 0));
-      c.drawPath(shape.body, body);
-      c.restore();
-    } else {
-      c.drawPath(shape.body, body);
+    // سایه‌ی نرمِ زیرِ جاده (نور از بالا-چپ ← سایه کمی به پایین-راست)
+    if (detail > 0.5) {
+      c.drawPath(
+          path.shift(Offset(width * 0.05, width * 0.10)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = width * 0.95
+            ..strokeCap = StrokeCap.round
+            ..color = const Color(0xFF503C28).withValues(alpha: 0.16 * alpha)
+            ..maskFilter =
+                MaskFilter.blur(BlurStyle.normal, math.max(1.0, width * 0.16)));
     }
 
-    // ۳) لبه‌ی تیره‌ترِ کم‌رنگ (برجستگیِ حاشیه، مثل نقاشی)
-    if (detail > 0.5) {
-      final lip = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.8, width * 0.045)
-        ..strokeJoin = StrokeJoin.round
-        ..color = (dark ? Colors.black : const Color(0xFF8A5A22))
-            .withOpacity(0.28 * alpha);
-      c.drawPath(shape.leftEdge, lip);
-      lip.color = (dark ? Colors.black : const Color(0xFF8A5A22))
-          .withOpacity(0.16 * alpha);
-      c.drawPath(shape.rightEdge, lip);
-
-      // ۴) سنگ‌ریزه‌های کوچکِ بر پایه‌ی seed
-      final pb = Paint();
-      for (final p in shape.pebbles) {
-        pb.color = (dark ? const Color(0xFF3B3226) : const Color(0xFF7A5A33))
-            .withOpacity(0.5 * alpha);
-        c.drawOval(
-            Rect.fromCenter(center: p.$1, width: p.$2 * 1.5, height: p.$2),
-            pb);
-        pb.color = const Color(0xFFFFF0CC).withOpacity(0.35 * alpha);
-        c.drawCircle(p.$1 + Offset(-p.$2 * 0.2, -p.$2 * 0.25), p.$2 * 0.28, pb);
-      }
+    final tt = tint ?? Colors.white;
+    final mul = dark
+        ? Color.lerp(const Color(0xFF8C8478), tt, 0.10)!
+        : Color.lerp(Colors.white, tt, 0.07)!;
+    final paint = Paint()
+      ..shader = _stripShader()
+      ..isAntiAlias = true
+      ..colorFilter = ColorFilter.mode(mul, BlendMode.modulate);
+    if (alpha < 0.999) {
+      c.saveLayer(mesh.bounds.inflate(4),
+          Paint()..color = Color.fromARGB((255 * alpha).round(), 0, 0, 0));
+      c.drawVertices(mesh.v, BlendMode.modulate, paint);
+      c.restore();
+    } else {
+      c.drawVertices(mesh.v, BlendMode.modulate, paint);
     }
   }
 
-  static _Shape? _shapeFor(Path path, double width, String key) {
+  static _Mesh? _meshFor(Path path, double width, String key) {
     final b = path.getBounds();
     final sig =
         '${width.toStringAsFixed(1)}|${b.left.toStringAsFixed(1)},${b.top.toStringAsFixed(1)},${b.right.toStringAsFixed(1)},${b.bottom.toStringAsFixed(1)}';
     final hit = _cache[key];
     if (hit != null && hit.sig == sig) return hit;
-    final ms = path.computeMetrics().toList();
-    if (ms.isEmpty) return null;
-    var len = 0.0;
-    for (final m in ms) {
-      len += m.length;
-    }
-    if (len < 2) return null;
-    final s = _build(ms, width, key, sig);
-    if (_cache.length > 300) _cache.clear();
-    _cache[key] = s;
-    return s;
+    final m = _build(path, width, sig, key);
+    if (m == null) return null;
+    if (_cache.length > 200) _cache.clear();
+    _cache[key] = m;
+    return m;
   }
 
-  static _Shape _build(
-      List<ui.PathMetric> ms, double w, String key, String sig) {
-    final rnd = seeded('dirt:$key');
-    // فازها و دامنه‌های تصادفیِ نویزِ حاشیه (هر جاده یک‌جور)
-    final f1 = 0.011 + rnd() * 0.009, f2 = 0.033 + rnd() * 0.02;
-    final p1 = rnd() * 6.28, p2 = rnd() * 6.28, p3 = rnd() * 6.28;
-    final q1 = rnd() * 6.28, q2 = rnd() * 6.28;
-    final step = math.max(6.0, w * 0.55);
+  static _Mesh? _build(Path path, double width, String sig, String key) {
+    final ms = path.computeMetrics().toList();
+    if (ms.isEmpty) return null;
+    final img = _strip!;
+    final stripH = img.height.toDouble();
+    // پهنای کلِ نقاشی (با شانه‌ها) کمی بیشتر از «بدنه» است
+    final full = width * 1.35;
+    final pxPerUnit = stripH / full;
+    final seed = key.hashCode & 0xFFFF;
+    final pos = <double>[];
+    final tex = <double>[];
+    final col = <int>[];
+    final idx = <int>[];
+    Rect? bounds;
 
-    final L = <Offset>[], R = <Offset>[];
-    final peb = <(Offset, double)>[];
-    var s0 = 0.0;
     for (final m in ms) {
-      for (var d = 0.0; d <= m.length + 0.01; d += step) {
-        final tg = m.getTangentForOffset(math.min(d, m.length));
+      final len = m.length;
+      if (len < 3) continue;
+      final p0 = m.getTangentForOffset(0)!.position;
+      final p1 = m.getTangentForOffset(len)!.position;
+      // همیشه از چپ به راست نمونه می‌گیریم تا لبه‌ی برجسته‌ی تیره بالا بماند
+      // (نورِ ثابت از بالا-چپ، مثل بقیه‌ی نقشه)
+      final rev = p0.dx > p1.dx;
+      final step = math.max(2.5, full * 0.30);
+      final n = math.max(2, (len / step).ceil());
+      final base = pos.length ~/ 4; // هر نمونه ۲ رأس
+      for (var i = 0; i <= n; i++) {
+        final d = len * i / n;
+        final dd = rev ? len - d : d;
+        final tg = m.getTangentForOffset(dd);
         if (tg == null) continue;
-        final s = s0 + d;
-        final v = tg.vector;
-        final n = Offset(-v.dy, v.dx);
-        // نویزِ پهنا (جداگانه برای دو لبه) و کمی ریزش‌ِ مرکز
-        final wl = w *
-            (0.5 +
-                0.13 * math.sin(s * f1 + p1) +
-                0.07 * math.sin(s * f2 + p2));
-        final wr = w *
-            (0.5 +
-                0.13 * math.sin(s * f1 + q1 + 1.3) +
-                0.07 * math.sin(s * f2 + q2));
-        final drift = w * 0.06 * math.sin(s * f1 * 0.6 + p3);
-        // سرِ جاده کمی باریک‌تر می‌شود
-        final endK = math.min(1.0, math.min(s, 1e9) / (w * 1.2) + 0.35);
-        final c = tg.position + n * drift;
-        L.add(c - n * wl * endK);
-        R.add(c + n * wr * endK);
-        // سنگ‌ریزه کنارِ جاده
-        if (rnd() < 0.16 * (step / 10).clamp(0.6, 2.0)) {
-          final side = rnd() < 0.5 ? -1.0 : 1.0;
-          final off = (side < 0 ? wl : wr) * (0.78 + rnd() * 0.5);
-          peb.add((c + n * side * off, math.max(1.0, w * (0.03 + rnd() * 0.04))));
-        }
+        var v = tg.vector;
+        if (rev) v = -v;
+        final vl = v.distance;
+        if (vl < 1e-6) continue;
+        final nn = Offset(-v.dy / vl, v.dx / vl);
+        // سرها باریک‌تر و محو، و کمی نوسانِ طبیعیِ پهنا
+        final endD = math.min(d, len - d);
+        final ramp = _smooth(endD / (full * 1.1));
+        final wob = 1.0 +
+            0.06 * math.sin(d * 0.035 + seed) +
+            0.04 * math.sin(d * 0.091 + seed * 0.7);
+        final hw = full * 0.5 * wob * (0.55 + 0.45 * ramp);
+        final cpt = tg.position;
+        final l = cpt - nn * hw;
+        final r = cpt + nn * hw;
+        final u = d * pxPerUnit;
+        pos.addAll([l.dx, l.dy, r.dx, r.dy]);
+        tex.addAll([u, 0, u, stripH]);
+        final a = (255 * (0.08 + 0.92 * ramp)).round().clamp(0, 255);
+        final argb = (a << 24) | 0x00FFFFFF;
+        col.addAll([argb, argb]);
+        final rect = Rect.fromPoints(l, r);
+        bounds = bounds == null ? rect : bounds.expandToInclude(rect);
       }
-      s0 += m.length;
-    }
-    void smoothInto(Path out, List<Offset> p, {required bool move}) {
-      if (p.isEmpty) return;
-      if (move) {
-        out.moveTo(p.first.dx, p.first.dy);
-      } else {
-        out.lineTo(p.first.dx, p.first.dy);
+      // مثلث‌ها (نوار): رأس‌ها جفت‌جفت (چپ، راست)
+      final count = pos.length ~/ 2 - base * 2;
+      for (var k = 0; k + 3 < count; k += 2) {
+        final a0 = base * 2 + k;
+        idx.addAll([a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2]);
       }
-      for (var i = 1; i < p.length - 1; i++) {
-        final mid = Offset.lerp(p[i], p[i + 1], 0.5)!;
-        out.quadraticBezierTo(p[i].dx, p[i].dy, mid.dx, mid.dy);
-      }
-      if (p.length > 1) out.lineTo(p.last.dx, p.last.dy);
     }
+    if (idx.isEmpty || bounds == null) return null;
+    final v = ui.Vertices.raw(
+      VertexMode.triangles,
+      Float32List.fromList(pos),
+      textureCoordinates: Float32List.fromList(tex),
+      colors: Int32List.fromList(col),
+      indices: Uint16List.fromList(idx),
+    );
+    return _Mesh(sig, v, bounds);
+  }
 
-    Path line(List<Offset> p) {
-      final o = Path();
-      smoothInto(o, p, move: true);
-      return o;
-    }
-
-    Path loop(List<Offset> a, List<Offset> b) {
-      final o = Path();
-      smoothInto(o, a, move: true);
-      smoothInto(o, b.reversed.toList(), move: false);
-      return o..close();
-    }
-
-    final body = loop(L, R);
-    final cl = <Offset>[], cr = <Offset>[];
-    for (var i = 0; i < L.length; i++) {
-      final mid = Offset.lerp(L[i], R[i], 0.5)!;
-      cl.add(mid + (L[i] - mid) * 1.28);
-      cr.add(mid + (R[i] - mid) * 1.28);
-    }
-    final outer = loop(cl, cr);
-    return _Shape(sig, body, outer, line(L), line(R), peb, body.getBounds());
+  static double _smooth(double x) {
+    final t = x.clamp(0.0, 1.0).toDouble();
+    return t * t * (3 - 2 * t);
   }
 }
 
-class _Shape {
-  _Shape(this.sig, this.body, this.outer, this.leftEdge, this.rightEdge,
-      this.pebbles, this.bounds);
+class _Mesh {
+  _Mesh(this.sig, this.v, this.bounds);
   final String sig;
-  final Path body, outer, leftEdge, rightEdge;
-  final List<(Offset, double)> pebbles;
+  final ui.Vertices v;
   final Rect bounds;
 }

@@ -2658,98 +2658,71 @@ class MapPainter extends CustomPainter {
     return (n / _kRoadFullDays).clamp(0.0, 1.0).toDouble();
   }
 
-  /// فلشِ جهتِ مسیر (از ریشه به سر): چند «>»ی کوچک با فاصله + یک فلشِ نزدیکِ سر
-  void _dirArrows(Canvas c, Path path, Color col, double size, double op) {
-    final line = _stroke(col, math.max(1.5, size * 0.28), op);
-    void chevron(Offset pos, Offset v, double sz) {
-      final ang = math.atan2(v.dy, v.dx);
-      c.save();
-      c.translate(pos.dx, pos.dy);
-      c.rotate(ang);
-      final ch = Path()
-        ..moveTo(-sz, -sz * 0.72)
-        ..lineTo(0, 0)
-        ..lineTo(-sz, sz * 0.72);
-      c.drawPath(ch, line);
-      c.restore();
-    }
-
+  /// نوکِ فلشِ پُر در انتهای مسیر (جهتِ رشد: از ریشه به سر)
+  void _arrowHead(Canvas c, Path path, Color col, double size, double op) {
+    final fill = Paint()
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true
+      ..color = withOp(col, op);
     for (final m in path.computeMetrics()) {
-      if (m.length < size * 4) continue;
-      final n = math.max(1, (m.length / 130).floor());
-      for (var i = 0; i < n; i++) {
-        final d = m.length * (i + 0.5) / n;
-        final tg = m.getTangentForOffset(d);
-        if (tg != null) chevron(tg.position, tg.vector, size * 0.85);
-      }
-      final te = m.getTangentForOffset(m.length - size * 1.6);
-      if (te != null) chevron(te.position, te.vector, size * 1.15);
+      if (m.length < size * 3) continue;
+      final tg = m.getTangentForOffset(m.length - size * 1.4);
+      if (tg == null) continue;
+      final ang = math.atan2(tg.vector.dy, tg.vector.dx);
+      c.save();
+      c.translate(tg.position.dx, tg.position.dy);
+      c.rotate(ang);
+      final ah = Path()
+        ..moveTo(size, 0)
+        ..lineTo(-size * 0.55, -size * 0.8)
+        ..lineTo(-size * 0.15, 0)
+        ..lineTo(-size * 0.55, size * 0.8)
+        ..close();
+      c.drawPath(ah, fill);
+      c.restore();
     }
   }
 
-  /// مسیرِ شاخه/زیرشاخه: اول نقطه‌چینِ باریک و کم‌رنگ، بعد ردپای شنیِ متحرک،
-  /// و با تکرار کم‌کم جاده‌ی خاکیِ باریک
+  /// مسیرِ شاخه/زیرشاخه: نقطه‌چینِ منحنی با فلشِ پُر در سر (نه جاده‌ی خاکی؛
+  /// جاده‌ی خاکی فقط برای هدفِ اصلی است). با هر انجام، پررنگ‌تر و کمی ضخیم‌تر
+  /// می‌شود، و ردپای شنیِ متحرک روی همین مسیر می‌رود.
   void _branchRoad(Canvas c, Path path, Color col, double baseW, ActionNode a,
       {int depth = 0}) {
     final p = _roadProgress(a);
     final w = _roadW(baseW, depth) * 0.72;
-    final dirt = isDark ? const Color(0xFF8A7656) : const Color(0xFFD2A869);
-
-    // جاده‌ی خاکی که زیرِ نقطه‌ها کم‌کم ظاهر می‌شود
-    if (p > 0) {
-      DirtRoad.ensure();
-      if (DirtRoad.ready) {
-        DirtRoad.paint(c, path, w * (0.5 + 0.7 * p), 'br:${a.id}',
-            alpha: math.min(1.0, p * 1.8),
-            dark: isDark,
-            tint: col,
-            detail: cam.scale >= 0.3 ? 1.0 : 0.0);
-      } else {
-        final body = Color.lerp(dirt, col, 0.18)!;
-        c.drawPath(
-            path,
-            _stroke(Color.lerp(dirt, Colors.white, 0.35)!,
-                w * (0.6 + 0.55 * p), 0.8 * p));
-        c.drawPath(path, _stroke(body, w * (0.4 + 0.5 * p), p));
-      }
+    final dirt = isDark ? const Color(0xFFB09A74) : const Color(0xFF8E7650);
+    // رنگِ خط: ترکیبِ رنگِ شاخه با قهوه‌ایِ خاکی (هماهنگ با بیابان)
+    final line = Color.lerp(col, dirt, 0.5)!;
+    final k = (1.0 - depth * 0.18).clamp(0.55, 1.0).toDouble();
+    final dotW = (1.5 + 1.1 * p) * k;
+    final op = (0.55 + 0.35 * p) * (depth >= 2 ? 0.85 : 1.0);
+    final dash = _stroke(line, dotW, op);
+    if (cam.scale < 0.3) {
+      c.drawPath(path, dash);
+      return;
     }
-    // سلسله‌مراتب: خط‌چینِ مرکزی + فلشِ جهت (هدف ← شاخه ← زیرشاخه)
-    if (cam.scale >= 0.3) {
-      final k = (1.0 - depth * 0.18).clamp(0.55, 1.0).toDouble();
-      if (p >= 1) {
-        drawDashed(c, path, _stroke(col, 1.3, 0.38), [5, 6]);
-      }
-      _dirArrows(c, path, col, 6.5 * k, 0.78);
-      // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
-      if (p >= 0.35 && WorldSprites.has('branch')) {
-        final ms = path.computeMetrics().toList();
-        if (ms.isNotEmpty) {
-          final m = ms.first;
-          final tg = m.getTangentForOffset(m.length * 0.58);
-          if (tg != null) {
-            final side = a.id.hashCode.isEven ? -1.0 : 1.0;
-            final v = tg.vector;
-            final off = w * 0.5 + 24;
-            final pos = tg.position + Offset(-v.dy * side, v.dx * side) * off;
-            WorldSprites.draw(c, 'branch', pos,
-                (20 - depth * 3).clamp(11, 20).toDouble() * math.min(1.0, p * 1.6),
-                flip: a.id.hashCode.isOdd, shadowW: 0.3,
-                alpha: math.min(1.0, p * 1.6));
-          }
+    drawDashed(c, path, dash, [dotW * 3.4, dotW * 2.9]);
+    _arrowHead(c, path, line, (4.2 + 1.8 * p) * k, math.min(1.0, op + 0.1));
+
+    // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
+    if (p >= 0.35 && WorldSprites.has('branch')) {
+      final ms = path.computeMetrics().toList();
+      if (ms.isNotEmpty) {
+        final m = ms.first;
+        final tg = m.getTangentForOffset(m.length * 0.58);
+        if (tg != null) {
+          final side = a.id.hashCode.isEven ? -1.0 : 1.0;
+          final v = tg.vector;
+          final off = w * 0.5 + 24;
+          final pos = tg.position + Offset(-v.dy * side, v.dx * side) * off;
+          WorldSprites.draw(c, 'branch', pos,
+              (20 - depth * 3).clamp(11, 20).toDouble() * math.min(1.0, p * 1.6),
+              flip: a.id.hashCode.isOdd, shadowW: 0.3,
+              alpha: math.min(1.0, p * 1.6));
         }
       }
     }
     if (p >= 1) return;
-
-    // نقطه‌چینِ هم‌رنگِ شاخه
-    final dotW = math.max(1.2, w * (0.18 + 0.12 * p));
-    final dot = _stroke(
-        Color.lerp(col, dirt, 0.3)!, dotW, (0.38 + 0.5 * p) * (1 - p * p));
-    if (cam.scale < 0.3) {
-      c.drawPath(path, dot);
-      return;
-    }
-    drawDashed(c, path, dot, [0.1, dotW * 2.8]);
 
     // ردپای شنیِ متحرک: یکی‌یکی از ابتدای شاخه تا انتها (بعد از اولین انجام)
     if (p <= 0) return;
@@ -2805,8 +2778,8 @@ class MapPainter extends CustomPainter {
     // جاده‌ی خاکیِ نقاشی‌شده (بافتِ تصویر + حاشیه‌ی ارگانیکِ بر پایه‌ی seed)
     DirtRoad.ensure();
     if (DirtRoad.ready) {
-      canvas.drawPath(path, _stroke(dust, w + 14, 0.16));
-      DirtRoad.paint(canvas, path, w, 'main:${g.id}',
+      canvas.drawPath(path, _stroke(dust, w + 10, 0.07));
+      DirtRoad.paint(canvas, path, w * 1.05, 'main:${g.id}',
           dark: isDark, tint: col, detail: cam.scale >= 0.2 ? 1.0 : 0.0);
       return;
     }
