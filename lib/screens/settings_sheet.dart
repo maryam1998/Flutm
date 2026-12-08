@@ -27,7 +27,6 @@ import '../state/map_store.dart';
 import '../state/main_tab.dart';
 import '../state/theme_store.dart';
 import '../widgets/web_color_picker.dart';
-import '../widgets/map_calendar_strip.dart' show kMapCalendarKey;
 import '../widgets/backup_section.dart';
 import '../models/motivation_item.dart';
 import '../state/motivation_store.dart';
@@ -711,24 +710,6 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             value: keep,
             onChanged: (v) => AmbientSound.instance.setKeepPlaying(v),
           ),
-        ),
-        const _Hair(),
-        _switchRow(
-          title: 'تقویم نواری',
-          subtitle:
-              'نوار روزها سمتِ راستِ نقشه؛ لمسِ هر روز، کارهای انجام‌شده‌ی همان روز را نشان می‌دهد',
-          value: context.read<MapStore>().state.extra[kMapCalendarKey] == true,
-          onChanged: (v) {
-            final store = context.read<MapStore>();
-            setState(() {
-              if (v) {
-                store.state.extra[kMapCalendarKey] = true;
-              } else {
-                store.state.extra.remove(kMapCalendarKey);
-              }
-            });
-            store.changedNow();
-          },
         ),
       ],
     );

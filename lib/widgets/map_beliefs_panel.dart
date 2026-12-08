@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/jalali.dart';
 import '../state/beliefs_store.dart';
+import 'dark_dialogs.dart';
 
 /// دکمه‌ی گرد + پنلِ شناور و نیمه‌شفافِ «مسیر باورها» روی نقشه.
 /// دکمه زیرِ دکمه‌ی صدا (بالا-راست) می‌نشیند؛ با لمس، پنل باز می‌شود و
@@ -298,9 +299,27 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Text('روزهای دوره (الان ${_fa(total)} روزه)',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 10.5, color: dim)),
+                              Center(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => _editDays(context),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.tune_rounded,
+                                            size: 12, color: dim),
+                                        const SizedBox(width: 4),
+                                        Text('روزهای دوره (الان ${_fa(total)} روزه)',
+                                            style: TextStyle(
+                                                fontSize: 10.5, color: dim)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -311,6 +330,79 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
         ],
       ),
     );
+  }
+
+  Future<void> _editDays(BuildContext context) async {
+    final store = context.read<BeliefsStore>();
+    final ctrl = TextEditingController(text: _fa(store.cycleDays));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('دوره‌ی خواندن چند روزه باشه؟',
+              style: TextStyle(fontSize: 15)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('بین ۱ تا ${_fa(kFutureMaxDays)} روز',
+                  style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                decoration: const InputDecoration(
+                    border: OutlineInputBorder(), isDense: true),
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _gold),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('ذخیره'),
+            ),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('لغو')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    var t = ctrl.text.trim();
+    for (var i = 0; i < 10; i++) {
+      t = t.replaceAll(fa[i], '$i');
+    }
+    final n = int.tryParse(t);
+    if (n == null || n < 1 || n > kFutureMaxDays) return;
+    final changed = n != store.cycleDays;
+    await store.setCycleDays(n);
+    if (!changed || store.activeVersion == null || !context.mounted) return;
+    final restart = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          content: const Text(
+              'دوره از امروز از نو شروع بشه؟\nثبت‌های این دوره در تاریخچه‌ی همین نسخه نگه داشته می‌شن.',
+              style: TextStyle(fontSize: 13, height: 1.8)),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _gold),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('بله'),
+            ),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('نه')),
+          ],
+        ),
+      ),
+    );
+    if (restart == true) await store.resetCalendar();
   }
 
   Widget _navBtn(IconData icon, VoidCallback? onTap, Color ink) => InkWell(

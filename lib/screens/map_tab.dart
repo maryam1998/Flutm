@@ -22,7 +22,6 @@ import '../theme/web_palette.dart';
 import '../widgets/ambient_sound_button.dart';
 import '../widgets/backup_section.dart';
 import '../widgets/map_beliefs_panel.dart';
-import '../widgets/map_calendar_strip.dart';
 import '../widgets/map_video_overlay.dart';
 import '../widgets/finish_reward.dart';
 import '../widgets/garden_strip.dart';
@@ -539,18 +538,6 @@ class _MapTabState extends State<MapTab> {
             top: MediaQuery.paddingOf(context).top + 16 + 52,
             child: MapBeliefsPanel(dark: isDark),
           ),
-
-          // تقویمِ نواریِ سمتِ راست (از تنظیمات روشن می‌شود)
-          if (store.state.extra[kMapCalendarKey] == true)
-            Positioned(
-              right: 6,
-              top: MediaQuery.paddingOf(context).top + 70,
-              bottom: 82,
-              child: MapCalendarStrip(
-                onOpenDay: (hostId, actionId, jk) =>
-                    _openGoals(hostId: hostId, actionId: actionId, jk: jk),
-              ),
-            ),
 
           if (_resizeMode)
             Positioned(
