@@ -176,7 +176,7 @@ class DayCycle {
       top: top,
       bottom: bottom,
       ground: _ground(altDeg),
-      starA: _smooth(-5, -14, altDeg),
+      starA: _smooth(-2, -9, altDeg),
       sunA: _smooth(-4, 1, altDeg),
       moonA: _smooth(3, -7, altDeg),
       moonPhase: moonPhase,

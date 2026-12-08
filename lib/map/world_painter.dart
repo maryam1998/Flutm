@@ -984,7 +984,8 @@ class WorldLayer {
                     'dune_d' => 0.33,
                     _ => 0.71,
                   },
-              alpha: 0.7 + 0.3 * _hf(ix, iy, seed, salt + 6),
+              alpha: (0.7 + 0.3 * _hf(ix, iy, seed, salt + 6)) *
+                  (dark ? 0.2 : 1.0), // شب: تپه‌ها تقریباً محو، نه نارنجی/قهوه‌ای
               shadow: false);
         }
       }
@@ -1468,18 +1469,52 @@ class WorldLayer {
     // ── زمینِ خشک ──
     WorldSprites.ensure();
     WorldSprites.dark = isDark;
-    // بافتِ شن در همه‌ی زوم‌ها کشیده می‌شود تا رنگِ زمین عوض نشود
-    if (WorldSprites.sandReady) {
-      WorldSprites.paintSand(canvas, vv, opacity: isDark ? 0.5 : 0.62);
+    // بافتِ شن، لایه‌ی رنگیِ زمین و تپه‌ها: فقط روی «زمین» (نه آسمان). در محدوده‌ی
+    // آسمان محو می‌شوند و در شب (تیره) خیلی کم‌رنگ‌اند تا پس‌زمینه واقعاً تاریک بماند.
+    void groundPass() {
+      if (WorldSprites.sandReady) {
+        WorldSprites.paintSand(canvas, vv, opacity: isDark ? 0.10 : 0.62);
+      }
+      canvas.drawRect(
+          vv,
+          _fill(isDark
+              ? const Color.fromRGBO(6, 9, 22, 0.35)
+              : const Color.fromRGBO(214, 190, 140, 0.16)));
+      // تپه‌های ماسه‌ای در همه‌ی زوم‌ها، نامنظم و بدونِ تکرارِ کاشی‌وار
+      _dunes(canvas, vv, seed, isDark);
     }
-    canvas.drawRect(
-        vv,
-        _fill(isDark
-            ? const Color.fromRGBO(150, 125, 80, 0.10)
-            : const Color.fromRGBO(214, 190, 140, 0.16)));
 
-    // تپه‌های ماسه‌ای در همه‌ی زوم‌ها، نامنظم و بدونِ تکرارِ کاشی‌وار
-    _dunes(canvas, vv, seed, isDark);
+    if (_skyY1 > _skyY0) {
+      // زیرِ محدوده‌ی آسمان: کامل
+      final below = Rect.fromLTRB(vv.left, _skyY1, vv.right, vv.bottom);
+      if (!below.isEmpty) {
+        canvas.save();
+        canvas.clipRect(below);
+        groundPass();
+        canvas.restore();
+      }
+      // خودِ محدوده‌ی آسمان: از بالا (نامرئی) تا پایین (کامل) آرام پیدا می‌شود
+      final band = Rect.fromLTRB(vv.left, _skyY0, vv.right, _skyY1)
+          .intersect(vv);
+      if (!band.isEmpty) {
+        canvas.save();
+        canvas.clipRect(band);
+        canvas.saveLayer(band, Paint());
+        groundPass();
+        canvas.drawRect(
+            band,
+            Paint()
+              ..blendMode = BlendMode.dstIn
+              ..shader = ui.Gradient.linear(
+                  Offset(0, _skyY0),
+                  Offset(0, _skyY1),
+                  const [Color(0x00FFFFFF), Color(0xFFFFFFFF)]));
+        canvas.restore();
+        canvas.restore();
+      }
+    } else {
+      groundPass();
+    }
 
     // مرکزهای سبزی (برای محوِ جزئیاتِ بیابان)
     final gc = <double>[];

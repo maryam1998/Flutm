@@ -922,9 +922,10 @@ class _MapSkyPainter extends CustomPainter {
     final t = SkyClock.time.value;
     if (s.starA > 0.01) {
       // ستاره‌های چشمک‌زن + شهابِ گاه‌به‌گاه
-      // ستاره‌ها فقط در نوارِ بالایِ آسمان (حدودِ یک‌هفتمِ صفحه)
-      SkyArt.starField(canvas, Size(w, h * 0.14), s.starA * 0.85,
-          scale: 0.7, t: t);
+      // ستاره‌ها در محدوده‌ی آسمان (بالای صفحه تا همان‌جا که تپه‌ها پیدا می‌شوند)
+      SkyArt.starField(canvas, Size(w, h * WorldLayer.kSkyFadeBottom),
+          s.starA,
+          scale: 0.9, t: t);
     }
     // خورشیدِ بزرگ حذف شد؛ خورشید/ماه فقط در آسمانِ کوچکِ نوار بالاست
   }
