@@ -30,7 +30,7 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
   static const _greenDeep = Color(0xFF1F5A41);
   static const _gold = Color(0xFFD9A441);
   static const int _perMonth = 30;
-  static const int _cols = 10;
+  static const int _cols = 5;
   static const int _maxDays = 365;
 
   bool _open = false;
@@ -58,7 +58,7 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
     _fingers.remove(pointer);
     if (_pinching && _fingers.length < 2) {
       final v = _scale;
-      if (v != null) _save(s, {'s': v});
+      if (v != null) _save(s, {'s2': v});
     }
     if (_pinching && _fingers.isEmpty) setState(() => _pinching = false);
   }
@@ -178,8 +178,8 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
     final todayDone = todayTicked || todayAuto;
 
     final screen = MediaQuery.sizeOf(context);
-    final w = (screen.width * 0.56).clamp(200.0, 220.0).toDouble();
-    final cell = (w - 20 - 2 - 2 * (_cols - 1)) / _cols;
+    final w = (screen.width * 0.335).clamp(128.0, 150.0).toDouble();
+    final cell = (w - 20 - 2 - 4 * (_cols - 1)) / _cols;
     // اگر صفحه کوتاه یا دوره خیلی بلند بود، فقط پنل اسکرول می‌شود
     final maxH = math.max(
         220.0, screen.height - MediaQuery.paddingOf(context).top - 260);
@@ -213,7 +213,7 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
 
         final maxScale = math.max(0.7, math.min(2.0, area.maxWidth / w));
         final scale =
-            (_scale ?? read('s') ?? 1.0).clamp(0.7, maxScale).toDouble();
+            (_scale ?? read('s2') ?? 1.0).clamp(0.7, maxScale).toDouble();
 
         // پنل هیچ‌وقت کامل از صفحه بیرون نمی‌رود
         Offset clampPos(Offset o) => Offset(
@@ -332,18 +332,14 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(children: [
-                                  Expanded(
-                                    child: Text('تقویم اهداف',
-                                        style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: ink)),
-                                  ),
-                                  Text(
-                                      '${_fa(doneCount)} از ${_fa(total)} روز · ${_fa(pct)}٪',
-                                      style: TextStyle(fontSize: 10.5, color: dim)),
-                                ]),
+                                Text('تقویم اهداف',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: ink)),
+                                Text(
+                                    '${_fa(doneCount)} از ${_fa(total)} روز · ${_fa(pct)}٪',
+                                    style: TextStyle(fontSize: 10.5, color: dim)),
                                 const SizedBox(height: 4),
                                 LinearProgressIndicator(
                                   value: doneCount / total,
@@ -355,14 +351,14 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                                 for (var m = 0; m * _perMonth < total; m++) ...[
                                   Padding(
                                     padding: const EdgeInsets.only(top: 5, bottom: 3),
-                                    child: Row(children: [
-                                      Expanded(
-                                        child: Text('ماه ${_ord[m]}',
-                                            style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w800,
-                                                color: ink)),
-                                      ),
+                                    child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                      Text('ماه ${_ord[m]}',
+                                          style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: ink)),
                                       Text(
                                           '${_shortDate(_addDays(first, m * _perMonth))} تا '
                                           '${_shortDate(_addDays(first, math.min(total, (m + 1) * _perMonth) - 1))}',
@@ -370,8 +366,8 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                                     ]),
                                   ),
                                   Wrap(
-                                    spacing: 2,
-                                    runSpacing: 2,
+                                    spacing: 4,
+                                    runSpacing: 4,
                                     children: [
                                       for (var i = m * _perMonth;
                                           i < math.min(total, (m + 1) * _perMonth);
