@@ -1,15 +1,22 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart' hide showDialog, showModalBottomSheet;
 import 'package:provider/provider.dart';
 
+import '../map/map_ops.dart' show footDoneOn, nodeFinished;
+import '../models/constants.dart' show hexColor;
 import '../models/jalali.dart';
-import '../state/beliefs_store.dart';
+import '../models/map_models.dart';
+import '../services/data_url_cache.dart';
+import '../state/goal_ops.dart' show collectNodes;
+import '../state/map_store.dart';
 import 'dark_dialogs.dart';
 
-/// دکمه‌ی گرد + پنلِ شناور و نیمه‌شفافِ «مسیر باورها» روی نقشه.
-/// دکمه زیرِ دکمه‌ی صدا (بالا-راست) می‌نشیند؛ با لمس، پنل باز می‌شود و
-/// با لمسِ دوباره (یا ✕) جمع می‌شود. نقشه زیرش دیده می‌شود (blur ملایم).
+/// دکمه‌ی گرد + پنلِ شناورِ «تقویم اهداف» روی نقشه.
+/// روزهایی که روی نقشه کاری انجام شده (نقشه سبز شده) با آیکونِ همان هدف
+/// ثبت می‌شوند؛ آیکون هر بار از خودِ هدف خوانده می‌شود. تیکِ دستی هم دارد.
+/// ذخیره: MapState.extra['goalCal'] = {days, start, ticks}
 class MapBeliefsPanel extends StatefulWidget {
   const MapBeliefsPanel({super.key, required this.dark});
   final bool dark;
@@ -23,11 +30,11 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
   static const _greenDeep = Color(0xFF1F5A41);
   static const _gold = Color(0xFFD9A441);
   static const int _perMonth = 30;
+  static const int _cols = 12;
+  static const int _maxDays = 365;
 
   bool _open = false;
-  int? _page; // صفحه‌ی ماهِ نمایش‌داده‌شده (۰-پایه)
 
-  static String _key(DateTime d) => '${d.year}-${d.month}-${d.day}';
   static String _fa(int n) => n
       .toString()
       .replaceAllMapped(RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
@@ -38,52 +45,116 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
 
   static const _ord = [
     'اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم', 'هفتم', 'هشتم', 'نهم', 'دهم',
-    'یازدهم', 'دوازدهم'
+    'یازدهم', 'دوازدهم', 'سیزدهم'
   ];
+
+  static DateTime _addDays(DateTime d, int n) =>
+      DateTime(d.year, d.month, d.day + n);
+
+  /// هدف‌های نقشه (به‌جز هدفِ وصل‌شده به «بازنویسی»)
+  static Iterable<Goal> _goals(MapStore s) =>
+      s.state.goals.where((g) => g.extra['linkedTab'] != 'beliefs');
+
+  static bool _goalDoneOn(Goal g, DateTime d) {
+    final jk = jKey(d);
+    for (final a in collectNodes(g.actions)) {
+      if (footDoneOn(a, jk)) return true;
+      final at = a.extra['finishedAt'];
+      if (nodeFinished(a) &&
+          at is num &&
+          jKey(DateTime.fromMillisecondsSinceEpoch(at.toInt())) == jk) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// تنظیماتِ تقویم؛ بار اول از اولین روزِ کارشده در ۹۰ روزِ اخیر شروع می‌شود
+  Map<String, dynamic> _cal(MapStore s) {
+    final old = s.state.extra['goalCal'];
+    if (old is Map && old['start'] is String) {
+      return Map<String, dynamic>.from(old);
+    }
+    final now = DateTime.now();
+    var start = DateTime(now.year, now.month, now.day);
+    for (var i = 89; i > 0; i--) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      if (_goals(s).any((g) => _goalDoneOn(g, d))) {
+        start = d;
+        break;
+      }
+    }
+    final m = <String, dynamic>{
+      'days': 90,
+      'start': localKey(start),
+      'ticks': <String>[],
+    };
+    s.state.extra['goalCal'] = m;
+    s.touch();
+    return m;
+  }
+
+  static Set<String> _ticks(Map<String, dynamic> cal) => {
+        for (final e in (cal['ticks'] is List ? cal['ticks'] as List : const []))
+          '$e'
+      };
+
+  void _toggleTick(MapStore s, DateTime d) {
+    final cal = _cal(s);
+    final t = _ticks(cal);
+    final k = localKey(d);
+    if (!t.remove(k)) t.add(k);
+    cal['ticks'] = t.toList()..sort();
+    s.state.extra['goalCal'] = cal;
+    s.changed();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<BeliefsStore>();
+    // با هر تغییرِ نقشه (انجامِ کار یا عوض‌شدنِ آیکون) دوباره ساخته می‌شود
+    final store = context.watch<MapStore>();
     final dark = widget.dark;
-    final v = store.activeVersion;
-    final total = store.cycleDays;
 
     final ink = dark ? const Color(0xFFEDE6D6) : const Color(0xFF2B2A24);
     final dim = dark ? const Color(0xFFB8AF9A) : const Color(0xFF6C6858);
-    final panel = dark ? const Color(0xCC1F2420) : const Color(0xCCFFF8E6);
+    final panel = dark ? const Color(0xE61F2420) : const Color(0xE6FFF8E6);
     final border = dark ? const Color(0x33FFFFFF) : const Color(0x66FFFFFF);
 
-    // روزهای خوانده‌شده (هر دو قالبِ کلیدِ با/بدونِ صفرِ پیشوند)
-    final done = <String>{};
-    DateTime start = DateTime.now();
-    if (v != null) {
-      final sp = v.startDate.split('-').map((e) => int.tryParse(e) ?? 1).toList();
-      if (sp.length == 3) start = DateTime(sp[0], sp[1], sp[2]);
-      for (final k in v.readDays) {
-        final p = k.split('-').map((e) => int.tryParse(e) ?? 1).toList();
-        if (p.length == 3) done.add('${p[0]}-${p[1]}-${p[2]}');
-      }
-    }
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final first = DateTime(start.year, start.month, start.day);
+
+    // محاسبه فقط وقتی پنل باز است
+    var total = 90;
+    var first = today;
+    var ticks = <String>{};
+    final marks = <int, List<Goal>>{}; // شماره‌ی روز → هدف‌های کارشده
     var doneCount = 0;
-    for (var i = 0; i < total; i++) {
-      if (done.contains(_key(DateTime(first.year, first.month, first.day + i)))) {
-        doneCount++;
+    if (_open) {
+      final cal = _cal(store);
+      total = ((cal['days'] as num?)?.toInt() ?? 90).clamp(1, _maxDays).toInt();
+      first = parseLocalKey(cal['start'] as String);
+      ticks = _ticks(cal);
+      final goals = _goals(store).toList();
+      for (var i = 0; i < total; i++) {
+        final d = _addDays(first, i);
+        if (!d.isAfter(today)) {
+          final l = [for (final g in goals) if (_goalDoneOn(g, d)) g];
+          if (l.isNotEmpty) marks[i] = l;
+        }
+        if (marks.containsKey(i) || ticks.contains(localKey(d))) doneCount++;
       }
     }
-    final pct = total == 0 ? 0 : (doneCount * 100 / total).round();
-    final pages = (total / _perMonth).ceil().clamp(1, 12).toInt();
-    final curDay = today.difference(first).inDays; // ۰-پایه
-    final autoPage =
-        (curDay < 0 ? 0 : curDay ~/ _perMonth).clamp(0, pages - 1).toInt();
-    final page = (_page ?? autoPage).clamp(0, pages - 1).toInt();
-    final from = page * _perMonth;
-    final to = (from + _perMonth).clamp(0, total).toInt();
-    final readToday = v != null && done.contains(_key(today));
+    final pct = (doneCount * 100 / total).round();
+    final todayTicked = ticks.contains(localKey(today));
+    final todayAuto = marks.entries.any((e) => _addDays(first, e.key) == today);
+    final todayDone = todayTicked || todayAuto;
 
-    final w = (MediaQuery.sizeOf(context).width * 0.78).clamp(260.0, 320.0).toDouble();
+    final screen = MediaQuery.sizeOf(context);
+    final w = (screen.width * 0.74).clamp(250.0, 290.0).toDouble();
+    final cell = (w - 20 - 2 - 2 * (_cols - 1)) / _cols;
+    // اگر صفحه کوتاه یا دوره خیلی بلند بود، فقط پنل اسکرول می‌شود
+    final maxH = math.max(
+        220.0, screen.height - MediaQuery.paddingOf(context).top - 260);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -131,196 +202,103 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
                         child: Container(
                           width: w,
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                          constraints: BoxConstraints(maxHeight: maxH),
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
                           decoration: BoxDecoration(
                             color: panel,
-                            borderRadius: BorderRadius.circular(22),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(color: border),
-                            boxShadow: const [
-                              BoxShadow(
-                                  color: Color(0x33000000),
-                                  blurRadius: 24,
-                                  offset: Offset(0, 8)),
-                            ],
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // عنوان
-                              Row(children: [
-                                Container(
-                                  width: 30,
-                                  height: 30,
-                                  decoration: BoxDecoration(
-                                    color: _green.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: const Icon(Icons.calendar_month_rounded,
-                                      size: 18, color: _green),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text('مسیر باورها',
-                                      style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800,
-                                          color: ink)),
-                                ),
-                              ]),
-                              const SizedBox(height: 8),
-                              Text('${_fa(doneCount)} از ${_fa(total)} روز',
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: ink)),
-                              const SizedBox(height: 5),
-                              Row(children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: LinearProgressIndicator(
-                                      value: total == 0 ? 0 : doneCount / total,
-                                      minHeight: 7,
-                                      backgroundColor: ink.withValues(alpha: 0.10),
-                                      valueColor: const AlwaysStoppedAnimation(_gold),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text('${_fa(pct)}٪',
-                                    style: TextStyle(fontSize: 11.5, color: dim)),
-                              ]),
-                              const SizedBox(height: 10),
-                              // ماه + ناوبری
-                              Row(children: [
-                                _navBtn(Icons.chevron_right_rounded,
-                                    page > 0 ? () => setState(() => _page = page - 1) : null, ink),
-                                Expanded(
-                                  child: Text(
-                                    'ماه ${_ord[page.clamp(0, 11).toInt()]} '
-                                    '(${_shortDate(DateTime(first.year, first.month, first.day + from))}'
-                                    ' تا ${_shortDate(DateTime(first.year, first.month, first.day + to - 1))})',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: ink),
-                                  ),
-                                ),
-                                _navBtn(Icons.chevron_left_rounded,
-                                    page < pages - 1 ? () => setState(() => _page = page + 1) : null, ink),
-                              ]),
-                              const SizedBox(height: 8),
-                              // شبکه‌ی روزها (۶ در هر ردیف)
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (var i = from; i < to; i++)
-                                    _cell(
-                                      i + 1,
-                                      DateTime(first.year, first.month, first.day + i),
-                                      done,
-                                      today,
-                                      ink,
-                                      dim,
-                                      (w - 28 - 6 * 5) / 6,
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              // خلاصه + امروز
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: _green.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: _green.withValues(alpha: 0.25)),
-                                ),
-                                child: Row(children: [
-                                  Container(
-                                    width: 18,
-                                    height: 18,
-                                    decoration: BoxDecoration(
-                                      color: _green,
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(children: [
                                   Expanded(
-                                    child: Text('خوانده شده:',
-                                        style: TextStyle(fontSize: 12, color: dim)),
-                                  ),
-                                  Text('${_fa(doneCount)} روز',
-                                      style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: ink)),
-                                ]),
-                              ),
-                              const SizedBox(height: 8),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: v == null || readToday
-                                    ? null
-                                    : () => context.read<BeliefsStore>().markReadToday(),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
-                                  child: Row(children: [
-                                    AnimatedContainer(
-                                      duration: const Duration(milliseconds: 180),
-                                      width: 22,
-                                      height: 22,
-                                      decoration: BoxDecoration(
-                                        color: readToday ? _green : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                            color: readToday ? _green : _gold, width: 1.6),
-                                      ),
-                                      child: readToday
-                                          ? const Icon(Icons.check_rounded,
-                                              size: 16, color: Colors.white)
-                                          : null,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        v == null
-                                            ? 'اول متنِ خواسته‌ات را بنویس'
-                                            : (readToday ? 'امروز خواندی ✓' : 'امروز خواندم — ثبت کن'),
+                                    child: Text('تقویم اهداف',
                                         style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: ink),
-                                      ),
-                                    ),
-                                  ]),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: ink)),
+                                  ),
+                                  Text(
+                                      '${_fa(doneCount)} از ${_fa(total)} روز · ${_fa(pct)}٪',
+                                      style: TextStyle(fontSize: 10.5, color: dim)),
+                                ]),
+                                const SizedBox(height: 4),
+                                LinearProgressIndicator(
+                                  value: doneCount / total,
+                                  minHeight: 4,
+                                  backgroundColor: ink.withValues(alpha: 0.10),
+                                  valueColor: const AlwaysStoppedAnimation(_gold),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Center(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () => _editDays(context),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 3),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.tune_rounded,
-                                            size: 12, color: dim),
-                                        const SizedBox(width: 4),
-                                        Text('روزهای دوره (الان ${_fa(total)} روزه)',
+                                // همه‌ی روزهای دوره، ماه به ماه
+                                for (var m = 0; m * _perMonth < total; m++) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 5, bottom: 3),
+                                    child: Row(children: [
+                                      Expanded(
+                                        child: Text('ماه ${_ord[m]}',
                                             style: TextStyle(
-                                                fontSize: 10.5, color: dim)),
-                                      ],
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                                color: ink)),
+                                      ),
+                                      Text(
+                                          '${_shortDate(_addDays(first, m * _perMonth))} تا '
+                                          '${_shortDate(_addDays(first, math.min(total, (m + 1) * _perMonth) - 1))}',
+                                          style: TextStyle(fontSize: 9, color: dim)),
+                                    ]),
+                                  ),
+                                  Wrap(
+                                    spacing: 2,
+                                    runSpacing: 2,
+                                    children: [
+                                      for (var i = m * _perMonth;
+                                          i < math.min(total, (m + 1) * _perMonth);
+                                          i++)
+                                        _cell(store, i, _addDays(first, i), today,
+                                            marks[i], ticks, ink, dim, cell),
+                                    ],
+                                  ),
+                                ],
+                                const SizedBox(height: 6),
+                                Row(children: [
+                                  InkWell(
+                                    onTap: todayAuto
+                                        ? null
+                                        : () => _toggleTick(store, today),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 3),
+                                      child: Row(children: [
+                                        Icon(
+                                            todayDone
+                                                ? Icons.check_box_rounded
+                                                : Icons.check_box_outline_blank_rounded,
+                                            size: 18,
+                                            color: todayDone ? _green : _gold),
+                                        const SizedBox(width: 4),
+                                        Text('امروز انجام شد',
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: ink)),
+                                      ]),
                                     ),
                                   ),
-                                ),
-                              ),
-                            ],
+                                  const Spacer(),
+                                  InkWell(
+                                    onTap: () => _editDays(context),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 4),
+                                      child: Text('⚙️ دوره ${_fa(total)} روزه',
+                                          style: TextStyle(fontSize: 10, color: dim)),
+                                    ),
+                                  ),
+                                ]),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -333,29 +311,44 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
   }
 
   Future<void> _editDays(BuildContext context) async {
-    final store = context.read<BeliefsStore>();
-    final ctrl = TextEditingController(text: _fa(store.cycleDays));
+    final store = context.read<MapStore>();
+    final cal = _cal(store);
+    final now = DateTime.now();
+    final first = parseLocalKey(cal['start'] as String);
+    final dayNow = DateTime.utc(now.year, now.month, now.day)
+            .difference(DateTime.utc(first.year, first.month, first.day))
+            .inDays +
+        1;
+    final days = TextEditingController(text: _fa((cal['days'] as num).toInt()));
+    final cur = TextEditingController(text: _fa(math.max(1, dayNow)));
+
+    Widget field(String label, TextEditingController c) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: TextField(
+            controller: c,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            decoration: InputDecoration(
+                labelText: label,
+                border: const OutlineInputBorder(),
+                isDense: true),
+          ),
+        );
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('دوره‌ی خواندن چند روزه باشه؟',
-              style: TextStyle(fontSize: 15)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('بین ۱ تا ${_fa(kFutureMaxDays)} روز',
-                  style: const TextStyle(fontSize: 12)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                decoration: const InputDecoration(
-                    border: OutlineInputBorder(), isDense: true),
-              ),
-            ],
+          title: const Text('دوره‌ی تقویم اهداف', style: TextStyle(fontSize: 15)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                field('تعداد روزهای دوره', days),
+                field('امروز روزِ چندمِ دوره است؟', cur),
+              ],
+            ),
           ),
           actions: [
             FilledButton(
@@ -371,85 +364,105 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
       ),
     );
     if (ok != true) return;
-    const fa = '۰۱۲۳۴۵۶۷۸۹';
-    var t = ctrl.text.trim();
-    for (var i = 0; i < 10; i++) {
-      t = t.replaceAll(fa[i], '$i');
+    int? parse(String s) {
+      var t = s.trim();
+      const fa = '۰۱۲۳۴۵۶۷۸۹';
+      const ar = '٠١٢٣٤٥٦٧٨٩';
+      for (var i = 0; i < 10; i++) {
+        t = t.replaceAll(fa[i], '$i').replaceAll(ar[i], '$i');
+      }
+      return int.tryParse(t);
     }
-    final n = int.tryParse(t);
-    if (n == null || n < 1 || n > kFutureMaxDays) return;
-    final changed = n != store.cycleDays;
-    await store.setCycleDays(n);
-    if (!changed || store.activeVersion == null || !context.mounted) return;
-    final restart = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          content: const Text(
-              'دوره از امروز از نو شروع بشه؟\nثبت‌های این دوره در تاریخچه‌ی همین نسخه نگه داشته می‌شن.',
-              style: TextStyle(fontSize: 13, height: 1.8)),
-          actions: [
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _gold),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('بله'),
-            ),
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('نه')),
-          ],
-        ),
-      ),
-    );
-    if (restart == true) await store.resetCalendar();
+
+    final n = parse(days.text);
+    final c = parse(cur.text);
+    if (n == null || n < 1 || n > _maxDays || c == null || c < 1 || c > n) return;
+    cal['days'] = n;
+    cal['start'] = localKey(DateTime(now.year, now.month, now.day - (c - 1)));
+    store.state.extra['goalCal'] = cal;
+    store.changed();
   }
 
-  Widget _navBtn(IconData icon, VoidCallback? onTap, Color ink) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Icon(icon,
-              size: 22, color: onTap == null ? ink.withValues(alpha: 0.18) : ink),
-        ),
-      );
+  /// آیکونِ فعلیِ هدف: عکس، وگرنه ایموجی/نوشته، وگرنه دایره‌ی رنگی
+  Widget _goalIcon(Goal g, double size) {
+    final icon = g.icon.trim();
+    final Widget text = icon.isEmpty
+        ? Icon(Icons.circle, size: size * 0.6, color: hexColor(g.color, _gold))
+        : Text(icon.characters.first,
+            style: TextStyle(fontSize: size * 0.72, height: 1.1, color: Colors.white));
+    final bytes =
+        g.images.isEmpty ? null : DataUrlCache.bytes(g.images.first.src);
+    if (bytes == null) return text;
+    return ClipOval(
+      child: Image.memory(bytes,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          cacheWidth: 64,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => text),
+    );
+  }
 
-  Widget _cell(int index, DateTime d, Set<String> done, DateTime today, Color ink,
-      Color dim, double size) {
-    final isDone = done.contains(_key(d));
+  Widget _cell(MapStore store, int i, DateTime d, DateTime today,
+      List<Goal>? goals, Set<String> ticks, Color ink, Color dim, double size) {
+    final ticked = ticks.contains(localKey(d));
+    final isDone = goals != null || ticked;
     final isToday = d == today;
     final future = d.isAfter(today);
-    final Color bg = isDone
-        ? _green
-        : (widget.dark ? const Color(0x14FFFFFF) : const Color(0x8CFFFFFF));
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Opacity(
-        opacity: future && !isDone ? 0.55 : 1,
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(size * 0.3),
-            border: Border.all(
-              color: isToday ? _gold : ink.withValues(alpha: isDone ? 0 : 0.10),
-              width: isToday ? 2 : 1,
-            ),
-            boxShadow: isDone
-                ? const [BoxShadow(color: Color(0x332D6A4F), blurRadius: 4, offset: Offset(0, 2))]
-                : null,
-          ),
-          child: Text(_fa(index),
-              style: TextStyle(
-                fontSize: size * 0.42,
+
+    final Widget child = goals != null
+        ? Stack(alignment: Alignment.center, children: [
+            _goalIcon(goals.first, size - 4),
+            if (goals.length > 1)
+              Positioned(
+                left: 0,
+                bottom: 0,
+                child: Text('+${_fa(goals.length - 1)}',
+                    style: const TextStyle(
+                        fontSize: 7,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+              ),
+          ])
+        : Text(_fa(i + 1),
+            style: TextStyle(
+                fontSize: size * 0.45,
                 fontWeight: FontWeight.w800,
                 height: 1,
-                color: isDone ? Colors.white : dim,
-              )),
+                color: ticked ? Colors.white : dim));
+
+    final box = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isDone
+            ? _green
+            : (widget.dark ? const Color(0x14FFFFFF) : const Color(0x8CFFFFFF)),
+        borderRadius: BorderRadius.circular(size * 0.25),
+        border: Border.all(
+          color: isToday ? _gold : ink.withValues(alpha: isDone ? 0 : 0.10),
+          width: isToday ? 2 : 1,
         ),
       ),
+      child: child,
+    );
+
+    // روزِ ثبت‌شده از روی نقشه: لمس = نامِ هدف‌ها
+    if (goals != null) {
+      return Tooltip(
+        triggerMode: TooltipTriggerMode.tap,
+        message:
+            'روز ${_fa(i + 1)}: ${goals.map((g) => g.name.isEmpty ? 'بدون نام' : g.name).join('، ')}',
+        child: box,
+      );
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: future ? null : () => _toggleTick(store, d),
+      child: Opacity(opacity: future ? 0.55 : 1, child: box),
     );
   }
 }
