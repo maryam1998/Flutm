@@ -164,44 +164,32 @@ class _RoadPoly {
     final f1 = math.max(0.8, rawL / 900.0);
     final f2 = f1 * 1.7 + 0.35;
 
-    // ── زیگ‌زاگِ خلاقانه: گره‌هایی با فاصله‌ی نامساوی که کناره‌ی جاده را یک‌درمیان
-    // به چپ و راست می‌برند؛ بعضی تکه‌ها تقریباً صاف‌اند و بعضی پیچِ تند دارند.
-    // همه از روی دانه‌ی ثابتِ همان هدف ساخته می‌شود (هر هدف جاده‌ی خودش را دارد).
+    // ── شکلِ متنوع و نرمِ هر جاده (بدون زیگ‌زاگ) ──
+    // از روی دانه‌ی ثابتِ همان هدف: کمان، S، مارپیچ، تقریباً صاف با یک پیچ،
+    // یا کمانِ نامتقارن
     final rz = math.Random(
         ((gp.wobP1 * 1000).abs().floor() * 31 + (gp.wobP2 * 997).abs().floor()) &
             0x3fffffff);
-    final kn = (rawL / 230).round().clamp(2, 9);
-    final knots = <double>[0.0];
-    for (var j = 1; j < kn; j++) {
-      knots.add(((j + (rz.nextDouble() - 0.5) * 0.7) / kn).clamp(0.04, 0.96));
-    }
-    knots.add(1.0);
-    knots.sort();
-    var sgn = rz.nextBool() ? 1.0 : -1.0;
-    final vals = <double>[0.0];
-    for (var j = 1; j < knots.length - 1; j++) {
-      final calm = rz.nextDouble() < 0.22; // تکه‌ی تقریباً صاف
-      vals.add(sgn * (calm ? 0.12 : 0.45 + 0.55 * rz.nextDouble()));
-      sgn = -sgn;
-    }
-    vals.add(0.0);
-    final zAmp = math.min(rawL * 0.20, 100.0);
+    final shape = rz.nextInt(5);
+    final sgn = rz.nextBool() ? 1.0 : -1.0;
+    final bendAt = 0.3 + 0.4 * rz.nextDouble();
+    final zAmp = math.min(rawL * 0.16, 90.0) * (0.75 + 0.25 * rz.nextDouble());
     double sm(double x) {
       final c = x.clamp(0.0, 1.0).toDouble();
       return c * c * (3 - 2 * c);
     }
 
     double lat(double t) {
-      var i = 0;
-      while (i < knots.length - 2 && t > knots[i + 1]) {
-        i++;
-      }
-      final a = knots[i], b = knots[i + 1];
-      final u = b - a < 1e-6 ? 0.0 : ((t - a) / (b - a)).clamp(0.0, 1.0).toDouble();
-      // بیشتر خطی (زیگ‌زاگِ واقعی) با کمی نرمیِ گوشه‌ها
-      final k = 0.65 * u + 0.35 * sm(u);
+      final u = (t - bendAt) / 0.16;
+      final v = switch (shape) {
+        0 => math.sin(math.pi * t),
+        1 => 0.8 * math.sin(2 * math.pi * t),
+        2 => 0.6 * math.sin(3 * math.pi * t),
+        3 => 0.9 * math.exp(-u * u),
+        _ => 0.7 * math.sin(math.pi * t) + 0.3 * math.sin(2 * math.pi * t * t),
+      };
       final env = sm(t / 0.10) * sm((1 - t) / 0.10); // دو سر روی «من» و هدف می‌نشینند
-      return (vals[i] + (vals[i + 1] - vals[i]) * k) * zAmp * env;
+      return sgn * v * zAmp * env;
     }
 
     final pts = <Offset>[];

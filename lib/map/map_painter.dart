@@ -2683,7 +2683,36 @@ class MapPainter extends CustomPainter {
     }
   }
 
-  /// مسیرِ شاخه/زیرشاخه: نقطه‌چینِ منحنی با فلشِ پُر در سر (نه جاده‌ی خاکی؛
+  /// خطِ «نقطه‌خط» (— • —) با هاله‌ی روشنِ نازک؛ [endGap] جای نوکِ فلش را خالی می‌گذارد
+  void _dashDot(
+      Canvas c, Path path, Color col, double w, double op, double endGap) {
+    final halo = _stroke(
+        isDark ? Colors.black : const Color(0xFFFFF6DF), w + 2.2, 0.75);
+    final dash = _stroke(col, w, op);
+    final dot = Paint()
+      ..isAntiAlias = true
+      ..color = withOp(col, op);
+    final len = w * 4.2, gap = w * 2.4;
+    for (final m in path.computeMetrics()) {
+      final end = math.max(0.0, m.length - endGap);
+      var d = 0.0;
+      while (d < end) {
+        final seg = m.extractPath(d, math.min(d + len, end));
+        c.drawPath(seg, halo);
+        c.drawPath(seg, dash);
+        d += len + gap;
+        if (d >= end) break;
+        final tg = m.getTangentForOffset(d);
+        if (tg != null) {
+          c.drawCircle(tg.position, w * 0.72 + 1.0, Paint()..color = halo.color);
+          c.drawCircle(tg.position, w * 0.72, dot);
+        }
+        d += gap;
+      }
+    }
+  }
+
+  /// مسیرِ شاخه/زیرشاخه: خطِ نقطه‌خطِ منحنی با فلشِ پُر در سر (نه جاده‌ی خاکی؛
   /// جاده‌ی خاکی فقط برای هدفِ اصلی است). با هر انجام، پررنگ‌تر و کمی ضخیم‌تر
   /// می‌شود، و ردپای شنیِ متحرک روی همین مسیر می‌رود.
   void _branchRoad(Canvas c, Path path, Color col, double baseW, ActionNode a,
@@ -2694,15 +2723,15 @@ class MapPainter extends CustomPainter {
     // رنگِ خط: ترکیبِ رنگِ شاخه با قهوه‌ایِ خاکی (هماهنگ با بیابان)
     final line = Color.lerp(col, dirt, 0.5)!;
     final k = (1.0 - depth * 0.18).clamp(0.55, 1.0).toDouble();
-    final dotW = (1.5 + 1.1 * p) * k;
-    final op = (0.55 + 0.35 * p) * (depth >= 2 ? 0.85 : 1.0);
-    final dash = _stroke(line, dotW, op);
-    if (cam.scale < 0.3) {
-      c.drawPath(path, dash);
-      return;
-    }
-    drawDashed(c, path, dash, [dotW * 3.4, dotW * 2.9]);
-    _arrowHead(c, path, line, (4.2 + 1.8 * p) * k, math.min(1.0, op + 0.1));
+    // هنگام زوم‌اوت کمی درشت‌تر تا الگوی «نقطه‌خط» و فلش خوانا بماند
+    final z = (0.8 / (cam.scale <= 0 ? 1.0 : cam.scale)).clamp(1.0, 2.5).toDouble();
+    final dotW = (1.6 + 1.0 * p) * k * z;
+    final op = (0.70 + 0.28 * p) * (depth >= 2 ? 0.88 : 1.0);
+    final ink = Color.lerp(line, isDark ? Colors.white : Colors.black, 0.18)!;
+    final arrow = (5.5 + 1.8 * p) * k * z;
+    _dashDot(c, path, ink, dotW, op, arrow * 1.8);
+    _arrowHead(c, path, ink, arrow, math.min(1.0, op + 0.1));
+    if (cam.scale < 0.3) return;
 
     // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
     if (p >= 0.35 && WorldSprites.has('branch')) {
