@@ -151,7 +151,7 @@ class _RoadPoly {
   static const double start = 62.0;
 
   static _RoadPoly? build(geo.Cubic cp, double off, _GPlan gp) {
-    const n = 64;
+    const n = 120;
     // طولِ تقریبیِ تنه برای تعیین تعدادِ پیچ‌ها
     var rawL = 0.0;
     var prev = cp.at(0);
@@ -160,9 +160,50 @@ class _RoadPoly {
       rawL += (q - prev).distance;
       prev = q;
     }
-    final amp = math.min(gp.wobA, rawL * 0.16);
+    final amp = math.min(gp.wobA, rawL * 0.16) * 0.45; // موجِ ریزِ قبلی (کم‌رنگ‌تر)
     final f1 = math.max(0.8, rawL / 900.0);
     final f2 = f1 * 1.7 + 0.35;
+
+    // ── زیگ‌زاگِ خلاقانه: گره‌هایی با فاصله‌ی نامساوی که کناره‌ی جاده را یک‌درمیان
+    // به چپ و راست می‌برند؛ بعضی تکه‌ها تقریباً صاف‌اند و بعضی پیچِ تند دارند.
+    // همه از روی دانه‌ی ثابتِ همان هدف ساخته می‌شود (هر هدف جاده‌ی خودش را دارد).
+    final rz = math.Random(
+        ((gp.wobP1 * 1000).abs().floor() * 31 + (gp.wobP2 * 997).abs().floor()) &
+            0x3fffffff);
+    final kn = (rawL / 230).round().clamp(2, 9);
+    final knots = <double>[0.0];
+    for (var j = 1; j < kn; j++) {
+      knots.add(((j + (rz.nextDouble() - 0.5) * 0.7) / kn).clamp(0.04, 0.96));
+    }
+    knots.add(1.0);
+    knots.sort();
+    var sgn = rz.nextBool() ? 1.0 : -1.0;
+    final vals = <double>[0.0];
+    for (var j = 1; j < knots.length - 1; j++) {
+      final calm = rz.nextDouble() < 0.22; // تکه‌ی تقریباً صاف
+      vals.add(sgn * (calm ? 0.12 : 0.45 + 0.55 * rz.nextDouble()));
+      sgn = -sgn;
+    }
+    vals.add(0.0);
+    final zAmp = math.min(rawL * 0.20, 100.0);
+    double sm(double x) {
+      final c = x.clamp(0.0, 1.0).toDouble();
+      return c * c * (3 - 2 * c);
+    }
+
+    double lat(double t) {
+      var i = 0;
+      while (i < knots.length - 2 && t > knots[i + 1]) {
+        i++;
+      }
+      final a = knots[i], b = knots[i + 1];
+      final u = b - a < 1e-6 ? 0.0 : ((t - a) / (b - a)).clamp(0.0, 1.0).toDouble();
+      // بیشتر خطی (زیگ‌زاگِ واقعی) با کمی نرمیِ گوشه‌ها
+      final k = 0.65 * u + 0.35 * sm(u);
+      final env = sm(t / 0.10) * sm((1 - t) / 0.10); // دو سر روی «من» و هدف می‌نشینند
+      return (vals[i] + (vals[i + 1] - vals[i]) * k) * zAmp * env;
+    }
+
     final pts = <Offset>[];
     final cum = <double>[0.0];
     var minX = 1e12, minY = 1e12, maxX = -1e12, maxY = -1e12;
@@ -171,9 +212,10 @@ class _RoadPoly {
       final p = cp.at(t);
       final a = cp.tangent(t);
       final w = amp *
-          math.sin(math.pi * t) *
-          (0.65 * math.sin(2 * math.pi * f1 * t + gp.wobP1) +
-              0.35 * math.sin(2 * math.pi * f2 * t + gp.wobP2));
+              math.sin(math.pi * t) *
+              (0.65 * math.sin(2 * math.pi * f1 * t + gp.wobP1) +
+                  0.35 * math.sin(2 * math.pi * f2 * t + gp.wobP2)) +
+          lat(t);
       final q = p + Offset(-math.sin(a), math.cos(a)) * (off + w);
       pts.add(q);
       if (q.dx < minX) minX = q.dx;
@@ -1821,19 +1863,87 @@ class WorldLayer {
   }
 
   static void _pond(Canvas c, _El e, double p, double t) {
+    // برکه‌ی کوچکِ نقاشی‌شده (نه رودخانه): لبه‌ی نامنظم، حاشیه‌ی ماسه‌ی خیس،
+    // آبِ روشن‌تر در مرکز، درخششِ بالا-چپ، سنگ‌ریزه و نی (کتیبه) کنارش.
     final s = e.s * p;
-    final w = 90 * s, h = 52 * s;
-    final r = Rect.fromCenter(center: Offset(e.x, e.y), width: w, height: h);
-    c.drawOval(r.inflate(3 * s), _fill(const Color(0x338BC48A)));
-    c.drawOval(r, _fill(const Color(0xFF6EC1E4)));
-    c.drawOval(r.deflate(7 * s), _fill(const Color(0xFF8AD3F0)));
+    final w = 66 * s, h = 36 * s;
+    final ctr = Offset(e.x, e.y);
+    Path blob(double k) {
+      const m = 12;
+      final pts = <Offset>[];
+      for (var i = 0; i < m; i++) {
+        final a = i * math.pi * 2 / m;
+        final j = 0.86 + 0.28 * _vf(e, i + 20);
+        pts.add(ctr + Offset(math.cos(a) * w * 0.5 * j, math.sin(a) * h * 0.5 * j) * k);
+      }
+      final path = Path();
+      final m0 = Offset.lerp(pts[m - 1], pts[0], 0.5)!;
+      path.moveTo(m0.dx, m0.dy);
+      for (var i = 0; i < m; i++) {
+        final nx = pts[(i + 1) % m];
+        final mid = Offset.lerp(pts[i], nx, 0.5)!;
+        path.quadraticBezierTo(pts[i].dx, pts[i].dy, mid.dx, mid.dy);
+      }
+      return path..close();
+    }
+
+    c.drawPath(blob(1.42), _fill(const Color(0x1F8B6B3A))); // سایه‌ی خاکِ نمدار
+    c.drawPath(blob(1.22), _fill(const Color(0x66C9A66B))); // ماسه‌ی خیس
+    c.drawPath(
+        blob(1.06),
+        Paint()
+          ..shader = ui.Gradient.radial(
+              ctr + Offset(-w * 0.12, -h * 0.1),
+              w * 0.62,
+              const [Color(0xFF9FE2F3), Color(0xFF5DB8DE), Color(0xFF3F9BCB)],
+              const [0.0, 0.62, 1.0]));
+    // لبه‌ی روشنِ نازک و درخشش
+    c.drawPath(blob(1.06), _stroke(const Color(0x66FFFFFF), 1.0 * math.max(0.6, s)));
+    c.drawArc(
+        Rect.fromCenter(
+            center: ctr + Offset(-w * 0.08, -h * 0.12),
+            width: w * 0.62,
+            height: h * 0.5),
+        math.pi * 1.05,
+        math.pi * 0.55,
+        false,
+        _stroke(const Color(0x99FFFFFF), 1.3 * math.max(0.6, s)));
     final rp = (t * 0.25 + e.a) % 1.0;
     c.drawOval(
         Rect.fromCenter(
-            center: Offset(e.x - 8 * s, e.y - 2 * s),
-            width: w * 0.5 * rp,
-            height: h * 0.4 * rp),
-        _stroke(Color.fromRGBO(255, 255, 255, (1 - rp) * 0.55), 1.2));
+            center: ctr + Offset(w * 0.1, h * 0.05),
+            width: w * 0.42 * rp,
+            height: h * 0.3 * rp),
+        _stroke(Color.fromRGBO(255, 255, 255, (1 - rp) * 0.5), 1.0));
+    // سنگ‌ریزه‌های لبه
+    for (var i = 0; i < 6; i++) {
+      final a = math.pi * (0.1 + 0.8 * _vf(e, i + 40)) + (i.isEven ? 0 : math.pi);
+      final q = ctr + Offset(math.cos(a) * w * 0.62, math.sin(a) * h * 0.6);
+      c.drawOval(
+          Rect.fromCenter(
+              center: q,
+              width: (2.6 + 2.2 * _vf(e, i + 50)) * s,
+              height: (1.8 + 1.3 * _vf(e, i + 50)) * s),
+          _fill(const Color(0xAA9B8E7A)));
+    }
+    // نی‌ها (کتیبه) کنارِ آب
+    if (p > 0.3) {
+      final fl = e.v.isOdd ? 1.0 : -1.0;
+      for (var i = 0; i < 4; i++) {
+        final bx = ctr.dx - fl * w * (0.44 + 0.04 * i);
+        final by = ctr.dy + h * (0.05 + 0.1 * i) - h * 0.1;
+        final hgt = (13 + 7 * _vf(e, i + 60)) * s;
+        final sw = windSway(t, bx, e.a + i) * 1.6 * s;
+        c.drawLine(Offset(bx, by), Offset(bx + sw, by - hgt),
+            _stroke(const Color(0xFF5E8B3A), 1.2 * math.max(0.7, s)));
+        c.drawOval(
+            Rect.fromCenter(
+                center: Offset(bx + sw, by - hgt - 2.4 * s),
+                width: 2.4 * s,
+                height: 5.2 * s),
+            _fill(const Color(0xFF7A4E2A)));
+      }
+    }
     _oasis(c, e, p, t, w, h);
   }
 
