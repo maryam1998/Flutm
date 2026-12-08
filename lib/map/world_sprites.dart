@@ -21,6 +21,11 @@ class WorldSprites {
     'rocks',
     'tumbleweed',
     'grass_patch',
+    'olive_bush',
+    'grass_blades',
+    'patch_a',
+    'patch_b',
+    'leaf_bush',
   ];
 
   static final Map<String, ui.Image> _imgs = {};
@@ -82,9 +87,15 @@ class WorldSprites {
     c.save();
     c.translate(base.dx, base.dy);
     if (shadow) {
+      // سایه‌ی یکدست: نور از بالا-چپ → سایه به راست و کمی پایین کشیده می‌شود؛
+      // طول و پهنایش با ارتفاع/پهنای همان المان متناسب است (بلندتر = سایه‌ی درازتر)
+      final sa = alpha.clamp(0.0, 1.0).toDouble();
+      final len = (h / w).clamp(0.5, 2.0).toDouble();
+      final rx = math.max(1.0, (w * shadowW * 0.55 + h * 0.12 * len) * sa);
+      final ry = math.max(0.8, w * shadowW * 0.2 * sa + h * 0.02);
       c.save();
-      final sw = math.max(1.0, w * shadowW);
-      c.scale(sw, math.max(0.6, sw * 0.28));
+      c.translate(h * 0.10 * len * sa, h * 0.015);
+      c.scale(rx, ry);
       c.drawCircle(ui.Offset.zero, 1.0, _shadow);
       c.restore();
     }

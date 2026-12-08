@@ -1443,7 +1443,27 @@ class WorldLayer {
 
   // ───────────── اجزا ─────────────
 
+  /// عددِ ثابتِ ۰..۱ برای هر المان (بر پایه‌ی دانه‌ی خودش) → تنوعِ اندازه/آینه/جابه‌جایی
+  static double _vf(_El e, int n) => (((e.v + 1) * 7919 + n * 104729) % 997) / 997.0;
+
   static void _grass(Canvas c, _El e, double p, double t) {
+    if (WorldSprites.has('grass_blades')) {
+      // مرحله‌ی اول سرسبزی: دسته‌های کوچکِ تیغه‌ی چمن (۱ تا ۳ تا، نامنظم)
+      final n = 1 + (e.v % 3);
+      final dys = <double>[for (var i = 0; i < n; i++) (_vf(e, i + 5) - 0.5) * 6];
+      dys.sort();
+      for (var i = 0; i < n; i++) {
+        final dx = (_vf(e, i) - 0.5) * 16 * e.s;
+        final sz = (9 + _vf(e, i + 9) * 6) * e.s * p;
+        final sw = windSway(t, e.x + i * 13, e.a) * 0.05;
+        WorldSprites.draw(c, 'grass_blades', Offset(e.x + dx, e.y + dys[i]), sz,
+            flip: ((e.v >> i) & 1) == 1,
+            lean: sw,
+            alpha: p * 1.6,
+            shadowW: 0.35);
+      }
+      return;
+    }
     if (WorldSprites.has('grass_patch')) {
       WorldSprites.draw(c, 'grass_patch', Offset(e.x, e.y), 15 * e.s * p,
           flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.3);
@@ -1487,9 +1507,26 @@ class WorldLayer {
   }
 
   static void _bush(Canvas c, _El e, double p) {
-    if (WorldSprites.has('grass_patch')) {
-      WorldSprites.draw(c, 'grass_patch', Offset(e.x, e.y), 21 * e.s * p,
-          flip: e.v.isEven, alpha: p * 1.6, shadowW: 0.45);
+    // رشدِ پله‌ای: اول بوته‌ی کوچکِ برگ‌دار/زیتونی، دیرتر لکه‌های پرپشت و ترکیبی
+    final late = e.at > _hr(32);
+    final pool = late
+        ? const ['patch_a', 'patch_b', 'leaf_bush', 'patch_a', 'grass_patch', 'olive_bush']
+        : const ['leaf_bush', 'olive_bush', 'leaf_bush', 'grass_blades'];
+    final key = pool[e.v % pool.length];
+    if (WorldSprites.has(key)) {
+      const base = {
+        'patch_a': 24.0,
+        'patch_b': 24.0,
+        'leaf_bush': 19.0,
+        'olive_bush': 19.0,
+        'grass_patch': 21.0,
+        'grass_blades': 13.0,
+      };
+      final k = 0.88 + _vf(e, 3) * 0.3;
+      WorldSprites.draw(c, key,
+          Offset(e.x + (_vf(e, 4) - 0.5) * 8, e.y + (_vf(e, 6) - 0.5) * 4),
+          base[key]! * e.s * k * p,
+          flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.5);
       return;
     }
     final s = e.s * p;
@@ -1510,6 +1547,18 @@ class WorldLayer {
       final sw = math.sin(t * 1.1 + e.a) * 0.018;
       WorldSprites.draw(c, tk, Offset(e.x, e.y), 48 * e.s * p,
           flip: e.v.isOdd, lean: sw, alpha: p * 1.6, shadowW: 0.5);
+      // پای درخت: یکی دو دسته چمن، جلوی تنه
+      if (WorldSprites.has('grass_blades')) {
+        final sd = e.v.isEven ? 1.0 : -1.0;
+        WorldSprites.draw(c, 'grass_blades',
+            Offset(e.x + sd * 13 * e.s, e.y + 2), 9 * e.s * p,
+            flip: e.v.isOdd, alpha: p * 1.6, shadowW: 0.3);
+        if (e.v % 3 == 0) {
+          WorldSprites.draw(c, 'grass_blades',
+              Offset(e.x - sd * 9 * e.s, e.y + 3), 7 * e.s * p,
+              alpha: p * 1.6, shadowW: 0.3);
+        }
+      }
       return;
     }
     final s = e.s * p;
@@ -1762,10 +1811,16 @@ class WorldLayer {
     if (p < 0.12) return;
     final fl = e.v.isOdd ? 1.0 : -1.0;
     if (WorldSprites.has('grass_patch')) {
-      WorldSprites.draw(c, 'grass_patch', Offset(e.x - w * 0.42 * fl, e.y + h * 0.22),
-          15 * e.s * p,
-          flip: fl > 0, alpha: p * 1.6, shadowW: 0.3);
-      WorldSprites.draw(c, 'grass_patch', Offset(e.x + w * 0.2 * fl, e.y + h * 0.44),
+      WorldSprites.draw(
+          c,
+          WorldSprites.has('patch_b') ? 'patch_b' : 'grass_patch',
+          Offset(e.x - w * 0.42 * fl, e.y + h * 0.22),
+          17 * e.s * p,
+          flip: fl > 0, alpha: p * 1.6, shadowW: 0.4);
+      WorldSprites.draw(
+          c,
+          WorldSprites.has('grass_blades') ? 'grass_blades' : 'grass_patch',
+          Offset(e.x + w * 0.2 * fl, e.y + h * 0.44),
           12 * e.s * p,
           flip: fl < 0, alpha: p * 1.6, shadowW: 0.3);
     }
