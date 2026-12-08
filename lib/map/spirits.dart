@@ -7,6 +7,7 @@ import '../services/real_weather.dart';
 import 'geometry.dart' as geo;
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
+import 'world_sprites.dart' show WorldSprites;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  موجِ شکرگزاری + زنده‌شدنِ زمین + هیولاهای دوست‌داشتنیِ ذهن
@@ -890,55 +891,89 @@ class MapSpirits {
   }
 
   /// چمن و بوته‌ی کوچکِ واقعی که با هر پیشرفت در سراسرِ نقشه (نه فقط دورِ هدف‌ها)
-  /// بیشتر می‌شوند؛ بیابان با همین‌ها کم‌کم سبز می‌شود، نه با رنگِ مصنوعی.
+  /// کم‌کم بیشتر می‌شوند. ترکیبِ سه نوع، همه کم‌تراکم و ناهمگون (نه فرشِ یکدست):
+  ///  ۱) تکه‌های پرپشتِ چمن (patch_a / patch_b / grass_patch ← تصویرهای خودِ نرم‌افزار)
+  ///  ۲) دسته‌های تیغه‌ی چمن (grass_blades)
+  ///  ۳) علفِ سه‌شاخه‌ی ریز (فقط گاهی، بینِ بقیه)
+  /// سبزه‌ها در خوشه‌های طبیعی می‌آیند: یک «نویز» تعیین می‌کند کجاها پرپشت‌تر باشد.
   static void _paintGrass(
       Canvas canvas, Rect view, double z, double t, bool dark, int prog) {
     if (prog <= 0 || z < 0.15) return;
-    final cov = math.min(1.0, prog / 80.0) * 0.85;
-    const cell = 62.0;
-    final x0 = (view.left / cell).floor(), x1 = (view.right / cell).floor();
-    final y0 = (view.top / cell).floor(), y1 = (view.bottom / cell).floor();
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 1600) return;
+    final cov = math.min(1.0, prog / 80.0) * 0.42;
+    const cell = 118.0;
+    final x0 = (view.left / cell).floor() - 1, x1 = (view.right / cell).floor() + 1;
+    final y0 = (view.top / cell).floor() - 1, y1 = (view.bottom / cell).floor() + 1;
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 900) return;
     final greens = dark
         ? const [Color(0xFF3F8A4F), Color(0xFF55A060), Color(0xFF2F7041)]
         : const [Color(0xFF5FA85A), Color(0xFF7DBB68), Color(0xFF468F4E)];
+    final hasPatch = WorldSprites.has('patch_a') ||
+        WorldSprites.has('patch_b') ||
+        WorldSprites.has('grass_patch');
+    final hasBlades = WorldSprites.has('grass_blades');
     final bl = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 1.3;
-    final fp = Paint();
+    const patchKeys = ['patch_a', 'patch_b', 'grass_patch', 'patch_a', 'patch_b'];
     for (var cx = x0; cx <= x1; cx++) {
       for (var cy = y0; cy <= y1; cy++) {
         final key = cx * 9173 + cy * 6007 + 31;
+        // نویزِ نرمِ ناحیه‌ای: جاهایی پرپشت، جاهایی تقریباً خالی (طبیعی‌تر از یکنواخت)
+        final zone = 0.5 +
+            0.5 * math.sin(cx * 0.83 + math.sin(cy * 0.61) * 1.7) *
+                math.cos(cy * 0.77 + math.sin(cx * 0.53) * 1.3);
         final r = _h(key, 101);
-        final k = _smooth((cov - r) / 0.15);
+        final k = _smooth((cov * (0.35 + 1.3 * zone) - r) / 0.12);
         if (k <= 0.02) continue;
-        final p = Offset((cx + _h(key, 102)) * cell, (cy + _h(key, 103)) * cell);
-        final u = (0.8 + _h(key, 104) * 0.7) * k;
-        final c = greens[(_h(key, 105) * greens.length).floor() % greens.length];
+        final p = Offset((cx + 0.1 + _h(key, 102) * 0.8) * cell,
+            (cy + 0.1 + _h(key, 103) * 0.8) * cell);
         final ty = _h(key, 106);
-        if (ty < 0.22) {
-          // بوته‌ی کوچک
-          fp.color = c.withValues(alpha: 0.95);
-          canvas.drawOval(
-              Rect.fromCenter(center: p + Offset(0, -3 * u), width: 11 * u, height: 7 * u), fp);
-          fp.color = Colors.white.withValues(alpha: 0.12);
-          canvas.drawOval(
-              Rect.fromCenter(center: p + Offset(-1.5 * u, -4.5 * u), width: 5 * u, height: 3 * u), fp);
-          if (_h(key, 107) < 0.35) {
-            fp.color = _h(key, 108) < 0.5
-                ? const Color(0xFFFF8FB3)
-                : const Color(0xFFFFE08A);
-            canvas.drawCircle(p + Offset(2 * u, -5 * u), 1.4 * u, fp);
+        final flip = _h(key, 109) > 0.5;
+        final sway = math.sin(t * 1.1 + key * 0.01) * 0.035;
+        if (ty < 0.30 && hasPatch) {
+          // تکه‌ی پرپشتِ چمن
+          var kk = patchKeys[(_h(key, 110) * patchKeys.length).floor() %
+              patchKeys.length];
+          if (!WorldSprites.has(kk)) {
+            kk = WorldSprites.has('patch_a')
+                ? 'patch_a'
+                : (WorldSprites.has('patch_b') ? 'patch_b' : 'grass_patch');
+          }
+          final h = (15 + _h(key, 104) * 9) * k;
+          WorldSprites.draw(canvas, kk, p, h,
+              flip: flip, lean: sway * 0.5, alpha: k, shadowW: 0.45);
+          // گاهی یک دسته تیغه‌ی کوچک کنارش تا لبه‌ها یکدست نباشد
+          if (hasBlades && _h(key, 111) < 0.55) {
+            final sd = _h(key, 112) < 0.5 ? -1.0 : 1.0;
+            WorldSprites.draw(
+                canvas, 'grass_blades', p + Offset(sd * h * 0.95, h * 0.12),
+                (7 + _h(key, 113) * 4) * k,
+                flip: !flip, lean: sway, alpha: k, shadowW: 0.3);
+          }
+        } else if (ty < 0.78 && hasBlades) {
+          // دسته‌ی تیغه‌ی چمن (۱ تا ۳ تا، نامنظم)
+          final n = 1 + (_h(key, 114) * 3).floor() % 3;
+          for (var i = 0; i < n; i++) {
+            final dx = (_h(key, 115 + i) - 0.5) * 15;
+            final dy = (_h(key, 118 + i) - 0.5) * 5;
+            WorldSprites.draw(canvas, 'grass_blades', p + Offset(dx, dy),
+                (8 + _h(key, 121 + i) * 6) * k,
+                flip: _h(key, 124 + i) > 0.5,
+                lean: sway,
+                alpha: k,
+                shadowW: 0.3);
           }
         } else {
-          // خوشه‌ی چمن
+          // علفِ سه‌شاخه‌ی ریز (مثلِ علفِ خودِ نرم‌افزار)، فقط گاهی
+          final u = (0.8 + _h(key, 104) * 0.6) * k;
+          final c = greens[(_h(key, 105) * greens.length).floor() % greens.length];
           bl.color = c.withValues(alpha: 0.95);
-          for (var j = -2; j <= 2; j++) {
+          for (var j = -1; j <= 1; j++) {
             final sw = math.sin(t * 1.2 + key * 0.01 + j) * 1.1 * u;
-            final h = (6 + (j == 0 ? 3 : (j.abs() == 1 ? 1.5 : 0))) * u;
-            canvas.drawLine(p + Offset(j * 1.8 * u, 0),
-                p + Offset(j * 3.2 * u + sw, -h), bl);
+            final h = (7 + (j == 0 ? 3 : 0)) * u;
+            canvas.drawLine(p + Offset(j * 2.6 * u, 0),
+                p + Offset(j * 4.6 * u + sw, -h), bl);
           }
         }
       }

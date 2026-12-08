@@ -412,7 +412,9 @@ class _MapTabState extends State<MapTab> {
                                     .toDouble()),
                         sky.bottom.withValues(alpha: 0.0),
                       ],
-                      stops: const [0.0, 0.6],
+                      // آسمان محدوده دارد: فقط بالای صفحه (هم‌اندازه با محوشدنِ تپه‌ها
+                      // در WorldLayer.kSkyFadeBottom) رنگِ ساعت می‌گیرد، نه ۶۰٪ صفحه
+                      stops: const [0.0, 0.27],
                     ),
                   ),
                 ),

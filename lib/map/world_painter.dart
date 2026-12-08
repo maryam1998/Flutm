@@ -675,6 +675,13 @@ class WorldLayer {
   /// مستطیلِ دیدِ فعلی به مختصاتِ «دنیا» (برای حذفِ چیزهای بیرون از صفحه)
   static Rect view = Rect.zero;
 
+  /// «محدوده‌ی آسمان»: بالای صفحه تا این کسر از ارتفاعِ صفحه آسمان است و تپه‌های
+  /// زمین در آن محو می‌شوند (به‌جای اینکه وسطِ ابرها و خورشید بیفتند).
+  /// بالاتر از [kSkyFadeTop] تپه دیده نمی‌شود، تا [kSkyFadeBottom] آرام پیدا می‌شود.
+  static const double kSkyFadeTop = 0.10;
+  static const double kSkyFadeBottom = 0.27;
+  static double _skyY0 = 0, _skyY1 = 0; // همان دو مرز، به مختصاتِ «دنیا»
+
   static _Plan? _plan;
   static int _planSeed = 0;
   static final Map<String, _GPlan> _gPlans = {};
@@ -1070,9 +1077,15 @@ class WorldLayer {
     final x0 = (vv.left / cell).floor(), x1 = (vv.right / cell).floor();
     final y0 = (vv.top / cell).floor(), y1 = (vv.bottom / cell).floor();
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 260) return;
+    // دو گذر: اول تپه‌ها (داخلِ یک لایه که بالای صفحه در «آسمان» محو می‌شود)،
+    // بعد بقیه‌ی منظره (سنگ، چادر، کاکتوس…)
+    for (final hillPass in const [true, false]) {
+    final layer = vv.inflate(260);
+    if (hillPass) c.saveLayer(layer, Paint());
     for (var ix = x0 - 1; ix <= x1 + 1; ix++) {
       for (var iy = y0 - 1; iy <= y1 + 1; iy++) {
         final pick = _hf(ix, iy, seed, 31.0);
+        if ((pick < 0.30) != hillPass) continue;
         final px = (ix + 0.15 + _hf(ix, iy, seed, 32.0) * 0.7) * cell;
         final py = (iy + 0.15 + _hf(ix, iy, seed, 33.0) * 0.7) * cell;
         final o = Offset(px, py);
@@ -1084,15 +1097,17 @@ class WorldLayer {
           if (_sceneryBlocked(o, w * 0.55, me, frs)) continue;
           final lean = (_hf(ix, iy, seed, 35.0) - 0.5) * 0.3;
           if (WorldSprites.has('hill')) {
-            // تپه در لایه‌ی پشتی با عمقِ مناسب؛ دورِ جاده‌ها و هدف‌ها
-            WorldSprites.draw(c, 'hill', o, w * 0.62,
-                flip: _hf(ix, iy, seed, 35.0) > 0.5, shadowW: 0.0,
-                shadow: false);
+            // هیچ‌وقت آینه نمی‌شود: نور همیشه از بالا-چپ است؛ اگر هم‌پایه‌ای
+            // باشد کوچک‌تر، عقب‌تر و هم‌جهت کنارِ تپه‌ی اصلی می‌نشیند (رشته‌کوه)،
+            // نه روبه‌روی آن.
             if (_hf(ix, iy, seed, 36.0) > 0.5) {
-              WorldSprites.draw(c, 'hill', o + Offset(w * 0.7, w * 0.1),
-                  w * 0.34,
-                  flip: true, shadow: false);
+              final side = _hf(ix, iy, seed, 43.0) > 0.5 ? 1.0 : -1.0;
+              WorldSprites.draw(
+                  c, 'hill', o + Offset(side * w * 0.40, -w * 0.06), w * 0.36,
+                  shadow: false);
             }
+            WorldSprites.draw(c, 'hill', o, w * 0.62,
+                shadowW: 0.0, shadow: false);
           } else {
             _sceneryDune(c, o, w, dark, lean);
             if (_hf(ix, iy, seed, 36.0) > 0.5) {
@@ -1140,6 +1155,21 @@ class WorldLayer {
         }
       }
     }
+    if (hillPass) {
+      // محوشدن در محدوده‌ی آسمان: بالای _skyY0 نامرئی، زیرِ _skyY1 کامل
+      if (_skyY1 > _skyY0) {
+        c.drawRect(
+            layer,
+            Paint()
+              ..blendMode = BlendMode.dstIn
+              ..shader = ui.Gradient.linear(
+                  Offset(0, _skyY0),
+                  Offset(0, _skyY1),
+                  const [Color(0x00FFFFFF), Color(0xFFFFFFFF)]));
+      }
+      c.restore();
+    }
+    }
   }
 
   static void paint(Canvas canvas, MapState s, CameraController cam,
@@ -1147,6 +1177,8 @@ class WorldLayer {
     final sc = cam.scale <= 0 ? 1.0 : cam.scale;
     view = Rect.fromLTWH(
         -cam.x / sc, -cam.y / sc, size.width / sc, size.height / sc);
+    _skyY0 = (size.height * kSkyFadeTop - cam.y) / sc;
+    _skyY1 = (size.height * kSkyFadeBottom - cam.y) / sc;
     if (s.extra['worldOff'] == true) return;
 
     var seed = 0;

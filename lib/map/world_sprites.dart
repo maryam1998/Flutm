@@ -118,14 +118,16 @@ class WorldSprites {
   static ui.Shader? _sandShader;
   static final ui.Paint _sandPaint = ui.Paint();
 
-  /// بافتِ شنِ تکرارشونده (آینه‌ای تا درز نداشته باشد) روی کلِ ناحیه‌ی دید.
+  /// بافتِ شنِ تکرارشونده روی کلِ ناحیه‌ی دید. تصویرِ sand_ground.jpg بی‌درز
+  /// (seamless) ساخته شده؛ پس دیگر آینه‌ای نیست و تپه‌های کنارِ «من» روبه‌روی هم
+  /// (قرینه) دیده نمی‌شوند.
   static void paintSand(ui.Canvas c, ui.Rect vv, {double opacity = 0.55}) {
     final s = _sand;
     if (s == null) return;
     _sandShader ??= ui.ImageShader(
         s,
-        ui.TileMode.mirror,
-        ui.TileMode.mirror,
+        ui.TileMode.repeated,
+        ui.TileMode.repeated,
         Float64List.fromList(
             [2.6, 0, 0, 0, 0, 2.6, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
         filterQuality: ui.FilterQuality.low);
