@@ -292,9 +292,61 @@ class _PurchaseCelebrationState extends State<PurchaseCelebration>
     );
   }
 
+  /// عکسِ متوسطِ خرید هنگامِ حس کردن؛ اگر چند خرید باشد به نوبت عوض می‌شود
+  Widget _feelPhoto() {
+    final items = widget.record.items;
+    final each = math.max(1, _feelSeconds ~/ items.length);
+    final index = ((_feelSeconds - _left) ~/ each) % items.length;
+    final it = items[index];
+    final bytes = it.image != null ? DataUrlCache.bytes(it.image!) : null;
+    final side = math.min(MediaQuery.sizeOf(context).width * 0.66, 250.0);
+    return Container(
+      width: side,
+      height: side,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: _kGoldLight, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: _kGold.withValues(alpha: 0.45),
+            blurRadius: 32,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 500),
+        child: bytes != null
+            ? Image.memory(bytes,
+                key: ValueKey(index),
+                width: side,
+                height: side,
+                fit: BoxFit.cover,
+                cacheWidth: 720,
+                gaplessPlayback: true)
+            : Text(it.icon,
+                key: ValueKey(index),
+                style: TextStyle(fontSize: side * 0.45)),
+      ),
+    );
+  }
+
   Widget _feelView() {
-    return Column(
+    // روی گوشی‌های کوتاه، کلِ محتوا کمی کوچک می‌شود تا بیرون نزند
+    return LayoutBuilder(
       key: const ValueKey('feel'),
+      builder: (_, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(width: box.maxWidth, child: _feelColumn()),
+      ),
+    );
+  }
+
+  Widget _feelColumn() {
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         AnimatedBuilder(
@@ -303,14 +355,14 @@ class _PurchaseCelebrationState extends State<PurchaseCelebration>
             final t = Curves.easeInOut.transform(_pulse.value);
             final s = 0.82 + 0.28 * t;
             return SizedBox(
-              width: 220,
-              height: 220,
+              width: 150,
+              height: 150,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   Container(
-                    width: 200 * s,
-                    height: 200 * s,
+                    width: 136 * s,
+                    height: 136 * s,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(colors: [
@@ -320,8 +372,8 @@ class _PurchaseCelebrationState extends State<PurchaseCelebration>
                     ),
                   ),
                   Container(
-                    width: 96,
-                    height: 96,
+                    width: 76,
+                    height: 76,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.white.withValues(alpha: 0.10),
@@ -332,7 +384,7 @@ class _PurchaseCelebrationState extends State<PurchaseCelebration>
                       toFaDigits(_left.toString()),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 34,
+                        fontSize: 28,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -342,6 +394,8 @@ class _PurchaseCelebrationState extends State<PurchaseCelebration>
             );
           },
         ),
+        const SizedBox(height: 8),
+        _feelPhoto(),
         const SizedBox(height: 24),
         const Text(
           'چشمات رو ببند و حسِ داشتنش رو توی بدنت حس کن',
