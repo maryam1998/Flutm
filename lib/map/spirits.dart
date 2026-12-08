@@ -8,6 +8,7 @@ import 'geometry.dart' as geo;
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
 import 'world_sprites.dart' show WorldSprites;
+import 'water_art.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  موجِ شکرگزاری + زنده‌شدنِ زمین + هیولاهای دوست‌داشتنیِ ذهن
@@ -477,6 +478,27 @@ class MapSpirits {
       final cull = view.inflate(90);
       // بیابان خالی شروع می‌شود: فقط چند درختِ خشکِ منتظر (کم‌کم بیشتر) + سبزها
       final dryN = 4 + math.min(life, 18) ~/ 3;
+      // رودها اول کشیده می‌شوند تا درخت‌ها و برکه‌ها رویشان بنشینند.
+      // هر برکه‌ی زنده با شکرگزاری‌های بعدی بزرگ می‌شود و بعد رود می‌شود.
+      WaterArt.ensure();
+      final wide = view.inflate(750);
+      for (final sp in _spots(me)) {
+        if (!sp.spring || sp.rank >= life) continue;
+        final p = me + sp.off;
+        if (!wide.contains(p)) continue;
+        final age = life - sp.rank - 1;
+        WaterArt.riverFrom(
+            canvas,
+            p,
+            _pondW(sp.size, age),
+            me,
+            sp.rank,
+            math.min(650.0, math.max(0, age - 4) * 26.0),
+            _smooth((age - 12) / 16),
+            t,
+            dark,
+            detail: z > 0.2);
+      }
       for (final sp in _spots(me)) {
         if (sp.rank >= life + dryN) continue;
         final p = me + sp.off;
@@ -504,7 +526,12 @@ class MapSpirits {
         final sz = sp.size * pulse;
         _bloomN = math.max(0, ((life - sp.rank - 1) * _h(sp.rank, 111) * 0.8).floor());
         if (sp.spring) {
-          _spring(canvas, p, sz, g, t, dark, sp.rank);
+          final age = math.max(0, life - sp.rank - 1);
+          if (g <= 0 ||
+              !WaterArt.livePond(canvas, p, _pondW(sp.size, age) * (0.4 + 0.6 * g),
+                  g * 1.5, t, sp.rank, dark)) {
+            _spring(canvas, p, sz, g, t, dark, sp.rank);
+          }
         } else {
           _drawSpot(canvas, p, sz, g, t, dark, sp, alive);
         }
@@ -1479,6 +1506,9 @@ class MapSpirits {
   }
 
   // ───────────────────────── چشمه ─────────────────────────
+
+  static double _pondW(double size, int age) =>
+      size * (80 + 80 * _smooth(age / 10));
 
   static void _spring(
       Canvas canvas, Offset p, double s, double g, double t, bool dark, int seed) {

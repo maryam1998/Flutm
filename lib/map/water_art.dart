@@ -118,70 +118,162 @@ class WaterArt {
     return true;
   }
 
-  /// مسیرِ رود از کنارِ «من» به سمتی که از هدف‌ها دورتر است.
-  static List<ui.Offset> _course(
-      ui.Offset me, List<ui.Offset> goals, int seed, double length) {
-    var best = math.pi / 4;
-    var bestScore = -1e9;
-    for (var k = 0; k < 36; k++) {
-      final a = k * math.pi / 18;
-      var gap = math.pi;
-      for (final g in goals) {
-        final b = math.atan2(g.dy - me.dy, g.dx - me.dx);
-        final d = math.atan2(math.sin(a - b), math.cos(a - b)).abs();
-        gap = math.min(gap, d);
-      }
-      // ترجیحِ پایین-راست (هم‌جهت با زاویه‌ی نقاشی)
-      final score = math.min(gap, 0.9) + 0.25 * math.cos(a - math.pi / 4);
-      if (score > bestScore) {
-        bestScore = score;
-        best = a;
-      }
+  /// برکه‌ی زنده: موج‌های آرام، برقِ آفتاب روی آب، سایه‌ی ماهی و سنجاقک.
+  static bool livePond(ui.Canvas c, ui.Offset center, double w, double alpha,
+      double t, int seed, bool dark) {
+    if (!pond(c, center, w, alpha, dark)) return false;
+    final a = alpha.clamp(0.0, 1.0).toDouble();
+    final rx = w * 0.29, ry = w * 0.13;
+    final ph = (seed % 97) * 0.37;
+    ui.Color white(double o) =>
+        ui.Color.fromRGBO(255, 255, 255, (o * a).clamp(0.0, 1.0).toDouble());
+    final line = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeCap = ui.StrokeCap.round
+      ..strokeWidth = math.max(0.5, w * 0.007);
+    c.save();
+    c.clipPath(ui.Path()
+      ..addOval(ui.Rect.fromCenter(
+          center: center, width: rx * 2.1, height: ry * 2.1)));
+    // ماهی‌ها
+    for (var k = 0; k < 2; k++) {
+      final q = t * (0.35 + 0.12 * k) * (k == 0 ? 1 : -1) + ph + k * 2.6;
+      final dir = k == 0 ? 1.0 : -1.0;
+      final p = center +
+          ui.Offset(math.cos(q) * rx * 0.62, math.sin(q) * ry * 0.55);
+      c.save();
+      c.translate(p.dx, p.dy);
+      c.rotate(
+          math.atan2(math.cos(q) * ry * dir, -math.sin(q) * rx * dir));
+      final l = w * 0.055;
+      final tail = math.sin(t * 7 + k) * l * 0.18;
+      final fish = ui.Paint()
+        ..color = ui.Color.fromRGBO(20, 70, 95, 0.45 * a);
+      c.drawOval(
+          ui.Rect.fromCenter(
+              center: ui.Offset.zero, width: l, height: l * 0.36),
+          fish);
+      c.drawPath(
+          ui.Path()
+            ..moveTo(-l * 0.4, 0)
+            ..lineTo(-l * 0.75, -l * 0.2 + tail)
+            ..lineTo(-l * 0.75, l * 0.2 + tail)
+            ..close(),
+          fish);
+      c.restore();
     }
-    final dir = ui.Offset(math.cos(best), math.sin(best));
-    final nor = ui.Offset(-dir.dy, dir.dx);
-    final ph = (seed % 628) / 100.0;
-    final pts = <ui.Offset>[];
-    for (var d = 0.0;; d += 8) {
-      final x = math.min(d, length);
-      final wob = (math.sin(x / 62 + ph) * 22 + math.sin(x / 137 + ph * 2) * 26) *
-          (x / 120).clamp(0.0, 1.0);
-      pts.add(me + dir * (34 + x) + nor * wob);
-      if (d >= length) break;
+    // حلقه‌های موج
+    for (var k = 0; k < 3; k++) {
+      final u = t * 0.22 + k / 3 + ph;
+      final f = u - u.floorToDouble();
+      final n = u.floor() * 7 + k * 13 + seed;
+      final o = center +
+          ui.Offset(math.sin(n * 1.7) * rx * 0.5, math.cos(n * 2.3) * ry * 0.45);
+      line.color = white((1 - f) * 0.65);
+      c.drawOval(
+          ui.Rect.fromCenter(
+              center: o, width: w * 0.2 * f, height: w * 0.09 * f),
+          line);
     }
-    return pts;
+    // برقِ آفتاب
+    for (var k = 0; k < 7; k++) {
+      final b = math.max(0.0, math.sin(t * 1.7 + k * 2.4 + ph));
+      final o = center +
+          ui.Offset(math.sin(k * 4.1 + ph) * rx * 0.8 + math.sin(t * 0.6 + k) * 2,
+              math.cos(k * 2.9 + ph) * ry * 0.7);
+      line.color = white(b * 0.8);
+      c.drawLine(
+          o - ui.Offset(w * 0.018 * b, 0), o + ui.Offset(w * 0.018 * b, 0), line);
+    }
+    c.restore();
+    // سنجاقک
+    final d = center +
+        ui.Offset(math.sin(t * 0.8 + ph) * rx * 1.1,
+            math.sin(t * 1.9 + ph) * ry * 0.6 - w * 0.1);
+    final flap = (math.sin(t * 28) * 0.5 + 0.5) * w * 0.012 + w * 0.006;
+    for (final side in const [-1.0, 1.0]) {
+      c.drawOval(
+          ui.Rect.fromCenter(
+              center: d + ui.Offset(side * w * 0.016, -flap * 0.4),
+              width: w * 0.03,
+              height: flap),
+          ui.Paint()..color = white(0.75));
+    }
+    c.drawLine(
+        d - ui.Offset(0, w * 0.012),
+        d + ui.Offset(0, w * 0.018),
+        ui.Paint()
+          ..strokeWidth = math.max(0.6, w * 0.008)
+          ..color = ui.Color.fromRGBO(30, 110, 130, a));
+    return true;
   }
 
-  /// مرحله‌ها: [grow] طولِ رود (۰..۱)، [green] ساحلِ شنی ← ساحلِ سبز.
-  static void river(ui.Canvas c, ui.Offset me, List<ui.Offset> goals, int seed,
-      double grow, double green, bool dark) {
+  /// رودی که از دلِ برکه بیرون می‌آید. جهت و پیچ‌ها برای هر برکه تصادفی و ثابت است.
+  /// [away] نقطه‌ای که رود نباید سمتش برود («من»).
+  static void riverFrom(ui.Canvas c, ui.Offset pondAt, double pondW,
+      ui.Offset away, int seed, double length, double green, double t, bool dark,
+      {bool detail = true}) {
     final sand = _sand, grass = _grass;
-    if (sand == null || grass == null) return;
-    final pts = _course(me, goals, seed, 150 + 550 * grow);
-    final width = 58 + 16 * green;
+    if (sand == null || grass == null || length < 12) return;
+    final r = math.Random(seed * 7919 + 17);
+    var ang = r.nextDouble() * math.pi * 2;
+    final toAway = away - pondAt;
+    if (math.cos(ang) * toAway.dx + math.sin(ang) * toAway.dy > 0) {
+      ang += math.pi;
+    }
+    final p1 = r.nextDouble() * 6.28, p2 = r.nextDouble() * 6.28;
+    final bend = (r.nextDouble() - 0.5) * 0.0022;
+    var p = pondAt +
+        ui.Offset(math.cos(ang) * pondW * 0.22, math.sin(ang) * pondW * 0.12);
+    final pts = <ui.Offset>[p];
+    for (var d = 8.0; d <= length + 30; d += 8) {
+      final h = ang +
+          bend * d +
+          0.6 * math.sin(d / 71 + p1) +
+          0.35 * math.sin(d / 29 + p2);
+      p += ui.Offset(math.cos(h), math.sin(h)) * 8;
+      pts.add(p);
+    }
+    final width = math.min(pondW * 0.34, 30 + length * 0.07);
     if (green < 0.99) {
       _ribbon(c, pts, width, sand, _sandSh ??= _shader(sand), 1, dark);
     }
     _ribbon(c, pts, width, grass, _grassSh ??= _shader(grass), green, dark);
 
-    // پل‌ها: وقتی رود بلند و ساحل سبز شد یکی‌یکی پیدا می‌شوند
-    final b = _bridge;
-    if (b == null) return;
-    const at = [26, 46, 66]; // شماره‌ی نقطه (هر نقطه ۸ واحد)
-    for (var j = 0; j < at.length; j++) {
-      final i = at[j];
-      final a = ((green - 0.2 - 0.25 * j) * 5).clamp(0.0, 1.0).toDouble();
-      if (a <= 0 || i + 6 >= pts.length) continue;
-      final d = pts[i + 2] - pts[i - 2];
-      // محورِ آب در نقاشیِ پل حدودِ ۴۰ درجه است
-      var rot = math.atan2(d.dy, d.dx) - 0.7;
-      while (rot > math.pi / 2) {
-        rot -= math.pi;
+    // جریانِ آب: خط‌های روشنی که رو به پایین‌دست حرکت می‌کنند
+    if (detail) {
+      final flow = ui.Paint()
+        ..style = ui.PaintingStyle.stroke
+        ..strokeCap = ui.StrokeCap.round
+        ..strokeWidth = math.max(0.6, width * 0.025);
+      final n = pts.length - 1;
+      final count = (n / 3).ceil();
+      for (var k = 0; k < count; k++) {
+        final u = (t * 3.2 + k * n / count) % n;
+        final i = u.floor();
+        if (i + 2 > n) continue;
+        final d = pts[i + 1] - pts[i];
+        final nor = ui.Offset(-d.dy, d.dx) / math.max(0.001, d.distance);
+        final off = nor * (math.sin(k * 5.3) * width * 0.14);
+        final a = ui.Offset.lerp(pts[i], pts[i + 1], u - i)!;
+        flow.color = ui.Color.fromRGBO(
+            255, 255, 255, 0.7 * math.sin(math.pi * u / n).clamp(0.0, 1.0));
+        c.drawLine(a + off, a + off + d * 0.9, flow);
       }
-      while (rot < -math.pi / 2) {
-        rot += math.pi;
-      }
-      _sprite(c, b, pts[i], width * 1.25, a, dark, angle: rot);
     }
+
+    // پل: فقط روی رودِ بلند و سرسبز
+    final b = _bridge;
+    final i = (pts.length * 0.55).floor();
+    if (b == null || length < 320 || green < 0.5 || i + 2 >= pts.length) return;
+    final d = pts[i + 2] - pts[i - 2];
+    var rot = math.atan2(d.dy, d.dx) - 0.7;
+    while (rot > math.pi / 2) {
+      rot -= math.pi;
+    }
+    while (rot < -math.pi / 2) {
+      rot += math.pi;
+    }
+    _sprite(c, b, pts[i], width * 1.5, (green - 0.5) * 3, dark, angle: rot);
   }
 }

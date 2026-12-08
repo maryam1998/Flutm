@@ -898,6 +898,46 @@ class WorldLayer {
   }
 
   /// جزئیاتِ بیابان: سنگ‌ریزه، بوته‌ی خشک، ترک؛ دورِ سبزی‌ها محو می‌شوند
+  /// نویزِ نرم: ناحیه‌های بزرگِ «تپه‌زار» و «دشتِ صاف»
+  static double _region(double x, double y, int seed) {
+    const g = 1900.0;
+    final ix = (x / g).floor(), iy = (y / g).floor();
+    final fx = _ease(x / g - ix), fy = _ease(y / g - iy);
+    double v(int a, int b) => _hf(a, b, seed, 71.0);
+    final top = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * fx;
+    final bot = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * fx;
+    return top + (bot - top) * fy;
+  }
+
+  static void _dunes(Canvas c, Rect vv, int seed, bool dark) {
+    const keys = ['dune_a', 'dune_b', 'dune_c', 'dune_d'];
+    // سه اندازه: تپه‌ی کوچک، بزرگ و رشته‌ی خیلی بزرگ (برای زوم‌اوتِ زیاد)
+    const levels = [(430.0, 150.0, 80.0), (1500.0, 650.0, 90.0), (4600.0, 1900.0, 100.0)];
+    for (var l = 0; l < levels.length; l++) {
+      final (cell, size, salt) = levels[l];
+      final x0 = (vv.left / cell).floor() - 1, x1 = (vv.right / cell).floor() + 1;
+      final y0 = (vv.top / cell).floor() - 1, y1 = (vv.bottom / cell).floor() + 1;
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 700) continue;
+      for (var iy = y0; iy <= y1; iy++) {
+        for (var ix = x0; ix <= x1; ix++) {
+          final px = (ix + _hf(ix, iy, seed, salt + 1)) * cell;
+          final py = (iy + _hf(ix, iy, seed, salt + 2)) * cell;
+          final reg = _region(px, py, seed);
+          // دشتِ صاف تقریباً خالی است؛ تپه‌زار پرتر
+          final chance = ((reg - 0.42) * 2.2).clamp(0.08, 0.8);
+          if (_hf(ix, iy, seed, salt + 3) > chance) continue;
+          final r = _hf(ix, iy, seed, salt + 4);
+          final w = size * (0.55 + r * r * 1.1);
+          final k = keys[(_hf(ix, iy, seed, salt + 5) * 3.999).floor()];
+          WorldSprites.draw(c, k, Offset(px, py),
+              w * (k == 'dune_d' ? 0.3 : k == 'dune_b' ? 0.42 : 0.74),
+              alpha: 0.5 + 0.45 * _hf(ix, iy, seed, salt + 6),
+              shadow: false);
+        }
+      }
+    }
+  }
+
   static void _desert(
       Canvas c, Rect vv, int seed, bool dark, List<double> gc) {
     const cell = 120.0;
@@ -1151,7 +1191,8 @@ class WorldLayer {
         if (pick < 0.30) {
           // تپه‌ی ماسه‌ای (کوه) — گاهی با تپه‌ی کوچکِ همراه
           if (!vv.inflate(160).contains(o)) continue;
-          final w = 150 * sz;
+          if (_region(px + 9000, py - 7000, seed) < 0.62) continue;
+          final w = 150 * sz * (0.7 + _hf(ix, iy, seed, 44.0) * 0.9);
           if (_sceneryBlocked(o, w * 0.55, me, frs)) continue;
           final lean = (_hf(ix, iy, seed, 35.0) - 0.5) * 0.3;
           if (WorldSprites.has('hill')) {
@@ -1313,6 +1354,9 @@ class WorldLayer {
             ? const Color.fromRGBO(150, 125, 80, 0.10)
             : const Color.fromRGBO(214, 190, 140, 0.16)));
 
+    // تپه‌های ماسه‌ای در همه‌ی زوم‌ها، نامنظم و بدونِ تکرارِ کاشی‌وار
+    _dunes(canvas, vv, seed, isDark);
+
     // مرکزهای سبزی (برای محوِ جزئیاتِ بیابان)
     final gc = <double>[];
     final meK = _ease((tot - _hr(5)) / _hr(100));
@@ -1348,18 +1392,7 @@ class WorldLayer {
           isDark);
     }
 
-    // ── رودخانه: از کنارِ «من»؛ با زمانِ تمرین بلندتر و ساحلش سبزتر می‌شود ──
     WaterArt.ensure();
-    if (s.goals.isNotEmpty) {
-      WaterArt.river(
-          canvas,
-          me,
-          [for (final g in s.goals) Offset(g.x, g.y)],
-          seed,
-          _ease(tot / _hr(300)),
-          _ease((tot - _hr(10)) / _hr(150)),
-          isDark);
-    }
 
     // ── برکه‌ها، مزرعه‌ها، رنگین‌کمان (زیرِ همه) ──
     for (final f in frs) {
@@ -1374,7 +1407,18 @@ class WorldLayer {
         final p = _ease((f.gm - e.at) / _rampMin(e.k));
         final el = _El(e.k, pos.dx, pos.dy, e.s, e.at, e.v, e.a);
         if (e.k == 5) {
-          _pond(canvas, el, p, t);
+          // برکه با گذشتِ زمان بزرگ می‌شود و بعد از آن رود از دلش راه می‌افتد
+          final hours = (f.gm - e.at) / 60.0;
+          final pw = 104 * e.s * (0.6 + 0.6 * _ease(hours / 40));
+          final sd = (e.sd * 10).round() + e.v * 131 + f.gi * 977;
+          WaterArt.riverFrom(canvas, pos, pw, me, sd,
+              650 * _c01((hours - 20) / 200), _ease((hours - 60) / 120), t,
+              isDark, detail: !lod);
+          if (WaterArt.livePond(canvas, pos, pw, p * 1.6, t, sd, isDark)) {
+            _oasis(canvas, el, p, t, pw * 0.8, pw * 0.46);
+          } else {
+            _pond(canvas, el, p, t);
+          }
         } else {
           _field(canvas, el, p);
         }
@@ -1898,15 +1942,6 @@ class WorldLayer {
     final s = e.s * p;
     final w = 66 * s, h = 36 * s;
     final ctr = Offset(e.x, e.y);
-    // برکه‌ی نقاشی‌شده؛ تا وقتی لود نشده رسمِ برداریِ قبلی می‌ماند
-    if (WaterArt.pond(c, ctr, 104 * s, p * 1.6, WorldSprites.dark)) {
-      final r = (t * 0.25 + e.a) % 1.0;
-      c.drawOval(
-          Rect.fromCenter(center: ctr, width: w * 0.5 * r, height: h * 0.4 * r),
-          _stroke(Color.fromRGBO(255, 255, 255, (1 - r) * 0.5), 1.0));
-      _oasis(c, e, p, t, w * 1.3, h * 1.3);
-      return;
-    }
     Path blob(double k) {
       const m = 12;
       final pts = <Offset>[];
