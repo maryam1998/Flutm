@@ -44,6 +44,47 @@ MonsterKind? monsterKindOf(String? id) {
   return null;
 }
 
+/// فهرستِ هیولاهای یک گره (هدف / نشانه / شاخه). چند هیولا هم‌زمان ممکن است.
+/// داده‌ی قدیمی (extra['monster'] به‌صورت یک رشته) هم خوانده می‌شود.
+List<String> monstersOf(Map<String, dynamic> extra) {
+  final out = <String>[];
+  final l = extra['monsters'];
+  if (l is List) {
+    for (final e in l) {
+      if (e is String && e.isNotEmpty && !out.contains(e)) out.add(e);
+    }
+  }
+  final old = extra['monster'];
+  if (old is String && old.isNotEmpty && !out.contains(old)) out.add(old);
+  return out;
+}
+
+/// ذخیره‌ی فهرستِ هیولاها (کلیدِ قدیمی پاک می‌شود)
+void setMonsters(Map<String, dynamic> extra, List<String> list) {
+  extra.remove('monster');
+  if (list.isEmpty) {
+    extra.remove('monsters');
+    extra.remove('monsterAt');
+  } else {
+    extra['monsters'] = List<String>.from(list);
+    extra['monsterAt'] = DateTime.now().millisecondsSinceEpoch;
+  }
+}
+
+/// خداحافظی‌های در جریان (پروانه‌شدن)؛ شکلِ قدیمیِ تک‌هیولا هم پشتیبانی می‌شود
+List<Map> _farewellsOf(Map<String, dynamic> extra) {
+  final out = <Map>[];
+  final l = extra['monsterFarewells'];
+  if (l is List) {
+    for (final e in l) {
+      if (e is Map) out.add(e);
+    }
+  }
+  final old = extra['monsterFarewell'];
+  if (old is Map) out.add(old);
+  return out;
+}
+
 /// وضعیتِ جلوه‌های طبیعت (همه‌ی مقدارها ۰ تا ۱ و پیوسته‌اند؛ دیگر فصل نداریم)
 class _Season {
   const _Season(this.leaf, this.autumn, this.summer, this.bloom, this.snow,
@@ -207,30 +248,41 @@ class MapSpirits {
     final get = _state;
     if (get == null) return false;
     final s = get();
-    ActionNode? hit;
-    ActionNode? first;
+    Map<String, dynamic>? hit;
+    Map<String, dynamic>? first;
+    void check(String id, Map<String, dynamic> ex) {
+      if (monstersOf(ex).isEmpty) return;
+      first ??= ex;
+      if (actionId != null && id == actionId) hit = ex;
+    }
+
     void walk(List<ActionNode> l) {
       for (final a in l) {
-        final m = a.extra['monster'];
-        if (m is String && m.isNotEmpty) {
-          first ??= a;
-          if (actionId != null && a.id == actionId) hit = a;
-        }
+        check(a.id, a.extra);
         walk(a.children);
       }
     }
 
     for (final g in s.goals) {
+      check(g.id, g.extra);
       walk(g.actions);
     }
     for (final r in s.rings) {
+      check(r.id, r.extra);
       walk(r.actions);
     }
-    final t = hit ?? first;
-    if (t == null) return false;
-    final type = t.extra['monster'] as String;
-    t.extra.remove('monster');
-    t.extra['monsterFarewell'] = {'type': type, 'at': _nowMs(), 'by': by};
+    final ex = hit ?? first;
+    if (ex == null) return false;
+    final list = monstersOf(ex);
+    final type = list.first;
+    list.removeAt(0);
+    setMonsters(ex, list);
+    final fws = _farewellsOf(ex);
+    fws.removeWhere((f) =>
+        (_nowMs() - ((f['at'] as num?)?.toInt() ?? 0)) / 1000.0 >= 4.6);
+    fws.add({'type': type, 'at': _nowMs(), 'by': by});
+    ex.remove('monsterFarewell');
+    ex['monsterFarewells'] = fws;
     s.extra['monstersFreed'] =
         ((s.extra['monstersFreed'] as num?)?.toInt() ?? 0) + 1;
     final name = monsterKindOf(type)?.name ?? 'هیولا';
@@ -1626,32 +1678,58 @@ class MapSpirits {
     final boost = (15.0 / (17.0 * z)).clamp(1.0, 3.2).toDouble();
     final now = _nowMs();
 
-    void one(ActionNode a) {
-      final m = a.extra['monster'];
-      final fw = a.extra['monsterFarewell'];
-      String? type;
-      double age = -1;
-      if (m is String && m.isNotEmpty) {
-        type = m;
-      } else if (fw is Map) {
+    // فهرستِ (نوع، سنِ خداحافظی) برای یک گره: هیولاهای فعال + پروانه‌شونده‌ها
+    List<(String, double)> items(Map<String, dynamic> ex) {
+      final out = <(String, double)>[];
+      for (final m in monstersOf(ex)) {
+        out.add((m, -1.0));
+      }
+      for (final fw in _farewellsOf(ex)) {
         final at = (fw['at'] as num?)?.toInt() ?? 0;
         final ty = fw['type'];
-        age = (now - at) / 1000.0;
-        if (ty is String && age >= 0 && age < 4.6) type = ty;
+        final age = (now - at) / 1000.0;
+        if (ty is String && age >= 0 && age < 4.6) out.add((ty, age));
       }
-      if (type == null) return;
-      final geo = twigs[a.id];
-      if (geo == null || geo.pts.length < 2) return;
-      final hp = _along(geo.pts, 0.45);
-      final dir = hp.$2;
-      final r = 17.0 * boost;
-      // کمی کنارِ جاده تا خطِ جاده دیده شود
-      final c = hp.$1 + Offset(-math.sin(dir), math.cos(dir)) * (r * 0.55);
+      return out;
+    }
+
+    int seedOf(String id) {
       var seed = 0;
-      for (final ch in a.id.codeUnits) {
+      for (final ch in id.codeUnits) {
         seed = (seed * 31 + ch) & 0xFFFF;
       }
-      _monster(canvas, type, c, r, t, seed, dark, age);
+      return seed;
+    }
+
+    void one(ActionNode a) {
+      final list = items(a.extra);
+      if (list.isEmpty) return;
+      final geo = twigs[a.id];
+      if (geo == null || geo.pts.length < 2) return;
+      final r = 17.0 * boost;
+      final seed = seedOf(a.id);
+      for (var i = 0; i < list.length; i++) {
+        // چند هیولا روی جاده‌ی شاخه پخش می‌شوند
+        final f = list.length == 1 ? 0.45 : 0.25 + 0.5 * i / (list.length - 1);
+        final hp = _along(geo.pts, f);
+        final dir = hp.$2;
+        final side = i.isEven ? 1.0 : -1.0;
+        final c = hp.$1 + Offset(-math.sin(dir), math.cos(dir)) * (r * 0.55 * side);
+        _monster(canvas, list[i].$1, c, r, t, seed + i * 17, dark, list[i].$2);
+      }
+    }
+
+    // هدف و نشانه: هیولاها دورِ خودِ گره، کمی پایین‌تر از آیکون
+    void around(String id, Map<String, dynamic> ex, Offset c, double rad) {
+      final list = items(ex);
+      if (list.isEmpty) return;
+      final r = 17.0 * boost;
+      final seed = seedOf(id);
+      for (var i = 0; i < list.length; i++) {
+        final ang = math.pi * (0.25 + 0.5 * (list.length == 1 ? 0.5 : i / (list.length - 1)));
+        final p = c + Offset(math.cos(ang), math.sin(ang)) * (rad + r * 1.1);
+        _monster(canvas, list[i].$1, p, r, t, seed + i * 17, dark, list[i].$2);
+      }
     }
 
     void walk(List<ActionNode> l) {
@@ -1663,9 +1741,13 @@ class MapSpirits {
 
     for (final g in s.goals) {
       if (g.extra['hidden'] == true) continue;
+      around(g.id, g.extra, Offset(g.x, g.y),
+          g.radius * math.max(1.0, g.iconScale));
       walk(g.actions);
     }
     for (final r in s.rings) {
+      around(r.id, r.extra, Offset(r.x, r.y),
+          r.radius * math.max(1.0, r.iconScale));
       walk(r.actions);
     }
   }
@@ -2167,6 +2249,7 @@ class MonsterPicker extends StatelessWidget {
     required this.ink,
     required this.muted,
     required this.accent,
+    this.what = 'شاخه',
   });
 
   final Map<String, dynamic> extra;
@@ -2175,13 +2258,17 @@ class MonsterPicker extends StatelessWidget {
   final void Function(VoidCallback fn) onEdit;
   final Color ink, muted, accent;
 
+  /// «شاخه» | «هدف» | «نشانه» (فقط برای متنِ راهنما)
+  final String what;
+
   @override
   Widget build(BuildContext context) {
-    final cur = extra['monster'] is String ? extra['monster'] as String : '';
-    Widget chip(String id, String label, bool sel, VoidCallback tap) {
-      return ChoiceChip(
+    final cur = monstersOf(extra);
+    Widget chip(String label, bool sel, VoidCallback tap) {
+      return FilterChip(
         label: Text(label, style: TextStyle(fontSize: 12.5, color: ink)),
         selected: sel,
+        showCheckmark: true,
         selectedColor: accent.withValues(alpha: 0.18),
         backgroundColor: Colors.white,
         side: BorderSide(color: sel ? accent : muted.withValues(alpha: 0.3)),
@@ -2189,14 +2276,13 @@ class MonsterPicker extends StatelessWidget {
       );
     }
 
-    final k = monsterKindOf(cur);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'یک مانعِ ذهنی روی مسیرِ این شاخه بگذار. با جنگ از بین نمی‌رود؛ '
-          'با یک شکرگزاری، یک تمرینِ «شناخت خود» یا تمام‌کردنِ یک تایمر '
-          'باهات دوست می‌شود و به‌شکل پروانه می‌رود 🦋',
+          'هر چند مانعِ ذهنی که خواستی روی مسیرِ این $what بگذار. با جنگ از بین '
+          'نمی‌روند؛ هر شکرگزاری، تمرینِ «شناخت خود» یا تمام‌شدنِ یک تایمر '
+          'یکی‌شان را دوست می‌کند و به‌شکل پروانه می‌رود 🦋',
           style: TextStyle(fontSize: 11, color: muted, height: 1.7),
         ),
         const SizedBox(height: 8),
@@ -2204,28 +2290,30 @@ class MonsterPicker extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            chip('', 'بدون مانع', cur.isEmpty, () {
-              onEdit(() {
-                extra.remove('monster');
-                extra.remove('monsterAt');
-              });
+            chip('بدون مانع', cur.isEmpty, () {
+              onEdit(() => setMonsters(extra, const []));
             }),
             for (final m in kMonsters)
-              chip(m.id, '${m.emoji} ${m.name}', cur == m.id, () {
+              chip('${m.emoji} ${m.name}', cur.contains(m.id), () {
                 onEdit(() {
-                  extra['monster'] = m.id;
-                  extra['monsterAt'] = DateTime.now().millisecondsSinceEpoch;
-                  extra.remove('monsterFarewell');
+                  final l = monstersOf(extra);
+                  if (l.contains(m.id)) {
+                    l.remove(m.id);
+                  } else {
+                    l.add(m.id);
+                  }
+                  setMonsters(extra, l);
                 });
               }),
           ],
         ),
-        if (k != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(k.hint,
-                style: TextStyle(fontSize: 11, color: muted, height: 1.6)),
-          ),
+        for (final m in kMonsters)
+          if (cur.contains(m.id))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('${m.emoji} ${m.hint}',
+                  style: TextStyle(fontSize: 11, color: muted, height: 1.6)),
+            ),
       ],
     );
   }

@@ -1287,6 +1287,21 @@ class _EditSheetState extends State<EditSheet> {
         ],
       ),
       _stampCard(g.extra),
+      _card(
+        icon: Icons.pets_rounded,
+        title: 'مانعِ ذهنی (هیولای دوست‌داشتنی)',
+        collapsible: true,
+        children: [
+          MonsterPicker(
+            extra: g.extra,
+            what: 'هدف',
+            onEdit: _edit,
+            ink: _kInk,
+            muted: _kMuted,
+            accent: _kGold,
+          ),
+        ],
+      ),
       // رنگ هدف + نوع خط + ضخامت، با پیش‌نمایش زنده‌ی مسیر
       GoalPathCard(
         color: g.color,
@@ -1446,6 +1461,21 @@ class _EditSheetState extends State<EditSheet> {
             size: r.labelSize,
             onSize: (v) => r.labelSize = v,
             extra: r.extra,
+          ),
+        ],
+      ),
+      _card(
+        icon: Icons.pets_rounded,
+        title: 'مانعِ ذهنی (هیولای دوست‌داشتنی)',
+        collapsible: true,
+        children: [
+          MonsterPicker(
+            extra: r.extra,
+            what: 'نشانه',
+            onEdit: _edit,
+            ink: _kInk,
+            muted: _kMuted,
+            accent: _kGold,
           ),
         ],
       ),
