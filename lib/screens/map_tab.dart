@@ -535,9 +535,7 @@ class _MapTabState extends State<MapTab> {
           const MapVideoOverlay(),
 
           // دکمه‌ی تقویمِ «مسیر باورها» (زیرِ دکمه‌ی صدا) + پنلِ شناور
-          Positioned(
-            right: 16,
-            top: MediaQuery.paddingOf(context).top + 16 + 52,
+          Positioned.fill(
             child: MapBeliefsPanel(dark: isDark),
           ),
 

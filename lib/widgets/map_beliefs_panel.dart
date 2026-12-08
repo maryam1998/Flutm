@@ -30,10 +30,11 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
   static const _greenDeep = Color(0xFF1F5A41);
   static const _gold = Color(0xFFD9A441);
   static const int _perMonth = 30;
-  static const int _cols = 12;
+  static const int _cols = 10;
   static const int _maxDays = 365;
 
   bool _open = false;
+  Offset? _pos; // جای پنل (بعد از کشیدن با انگشت)
 
   static String _fa(int n) => n
       .toString()
@@ -150,19 +151,42 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
     final todayDone = todayTicked || todayAuto;
 
     final screen = MediaQuery.sizeOf(context);
-    final w = (screen.width * 0.74).clamp(250.0, 290.0).toDouble();
+    final w = (screen.width * 0.56).clamp(200.0, 220.0).toDouble();
     final cell = (w - 20 - 2 - 2 * (_cols - 1)) / _cols;
     // اگر صفحه کوتاه یا دوره خیلی بلند بود، فقط پنل اسکرول می‌شود
     final maxH = math.max(
         220.0, screen.height - MediaQuery.paddingOf(context).top - 260);
 
+    final btnTop = MediaQuery.paddingOf(context).top + 16 + 52;
+
+    // جای پنل: آخرین جایی که کشیده شده؛ بار اول زیرِ دکمه
+    final saved = store.state.extra['goalCal'];
+    final sx = saved is Map ? saved['x'] : null;
+    final sy = saved is Map ? saved['y'] : null;
+    final start = _pos ??
+        (sx is num && sy is num
+            ? Offset(sx.toDouble(), sy.toDouble())
+            : Offset(screen.width - 16 - w, btnTop + 56));
+
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ── دکمه‌ی گرد ──
+      child: LayoutBuilder(builder: (context, area) {
+        // پنل هیچ‌وقت کامل از صفحه بیرون نمی‌رود
+        Offset clampPos(Offset o) => Offset(
+              o.dx.clamp(0.0, math.max(0.0, area.maxWidth - w)).toDouble(),
+              o.dy
+                  .clamp(MediaQuery.paddingOf(context).top,
+                      math.max(MediaQuery.paddingOf(context).top, area.maxHeight - 120))
+                  .toDouble(),
+            );
+        final pos = clampPos(start);
+
+        return Stack(
+          children: [
+            Positioned(
+              right: 16,
+              top: btnTop,
+              child: // ── دکمه‌ی گرد ──
           GestureDetector(
             onTap: () => setState(() => _open = !_open),
             child: AnimatedContainer(
@@ -187,15 +211,31 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                   color: Colors.white, size: 24),
             ),
           ),
-          // ── پنل ──
-          AnimatedSize(
+            ),
+            Positioned(
+              left: pos.dx,
+              top: pos.dy,
+              child: GestureDetector(
+                behavior: HitTestBehavior.deferToChild,
+                onPanUpdate: (d) =>
+                    setState(() => _pos = clampPos((_pos ?? pos) + d.delta)),
+                onPanEnd: (_) {
+                  final p = _pos;
+                  if (p == null) return;
+                  final cal = _cal(store);
+                  cal['x'] = p.dx;
+                  cal['y'] = p.dy;
+                  store.state.extra['goalCal'] = cal;
+                  store.touch();
+                },
+                child: AnimatedSize(
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topRight,
             child: !_open
                 ? const SizedBox(width: 0, height: 0)
                 : Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: EdgeInsets.zero,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(22),
                       child: BackdropFilter(
@@ -264,14 +304,17 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                                   ),
                                 ],
                                 const SizedBox(height: 6),
-                                Row(children: [
+                                Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
                                   InkWell(
                                     onTap: todayAuto
                                         ? null
                                         : () => _toggleTick(store, today),
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(vertical: 3),
-                                      child: Row(children: [
+                                      child: Row(mainAxisSize: MainAxisSize.min, children: [
                                         Icon(
                                             todayDone
                                                 ? Icons.check_box_rounded
@@ -287,7 +330,6 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                                       ]),
                                     ),
                                   ),
-                                  const Spacer(),
                                   InkWell(
                                     onTap: () => _editDays(context),
                                     child: Padding(
@@ -305,8 +347,11 @@ class _MapBeliefsPanelState extends State<MapBeliefsPanel> {
                     ),
                   ),
           ),
-        ],
-      ),
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 

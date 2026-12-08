@@ -1287,7 +1287,8 @@ class WorldLayer {
     // ── زمینِ خشک ──
     WorldSprites.ensure();
     WorldSprites.dark = isDark;
-    if (WorldSprites.sandReady && !lod) {
+    // بافتِ شن در همه‌ی زوم‌ها کشیده می‌شود تا رنگِ زمین عوض نشود
+    if (WorldSprites.sandReady) {
       WorldSprites.paintSand(canvas, vv, opacity: isDark ? 0.5 : 0.62);
     }
     canvas.drawRect(
