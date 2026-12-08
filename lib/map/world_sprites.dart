@@ -49,6 +49,7 @@ class WorldSprites {
   static final Map<String, ui.Image> _imgs = {};
   static ui.Image? _sand;
   static Future<void>? _loading;
+  static double greenLevel = 0; // پیشرفتِ کاربر (۰..۱) از grass_cover
   static bool dark = false; // قبل از هر فریم از world_painter ست می‌شود
 
   static void ensure() {
@@ -104,6 +105,23 @@ class WorldSprites {
     final w = h * img.width / img.height;
     c.save();
     c.translate(base.dx, base.dy);
+    // پای درخت‌ها، نخل و کاکتوس: چمنی که با پیشرفت بزرگ‌تر می‌شود
+    final turf = _imgs['grass_patch'];
+    if (turf != null &&
+        greenLevel > 0 &&
+        const {'palm', 'oak', 'blossom_tree', 'cactus'}.contains(key)) {
+      final tw = w * (0.6 + 0.7 * greenLevel);
+      final th = tw * turf.height / turf.width;
+      _p.color = ui.Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0).toDouble());
+      _p.colorFilter = dark
+          ? const ui.ColorFilter.mode(ui.Color(0xFFE6E8E0), ui.BlendMode.modulate)
+          : null;
+      c.drawImageRect(
+          turf,
+          ui.Rect.fromLTWH(0, 0, turf.width.toDouble(), turf.height.toDouble()),
+          ui.Rect.fromCenter(center: ui.Offset.zero, width: tw, height: th),
+          _p);
+    }
     if (shadow) {
       // سایه‌ی یکدست: نور از بالا-چپ → سایه به راست و کمی پایین کشیده می‌شود؛
       // طول و پهنایش با ارتفاع/پهنای همان المان متناسب است (بلندتر = سایه‌ی درازتر)

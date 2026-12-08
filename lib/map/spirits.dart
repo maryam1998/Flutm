@@ -8,7 +8,6 @@ import 'geometry.dart' as geo;
 import 'hit_registry.dart';
 import 'world_painter.dart' show WorldLayer;
 import 'world_sprites.dart' show WorldSprites;
-import 'proc_plants.dart';
 import 'water_art.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -710,7 +709,7 @@ class MapSpirits {
       0 => ('oak', 62.0),
       1 => ('oak', 56.0),
       2 => ('palm', 64.0),
-      3 => ('blossom_tree', 56.0),
+      3 => ('oak', 56.0),
       4 => ('cactus', 42.0),
       6 => ('grass_patch', 20.0),
       7 => (seed.isEven ? 'leaf_bush' : 'olive_bush', 26.0),
@@ -733,14 +732,8 @@ class MapSpirits {
                 .withValues(alpha: 0.28 * math.sin(g * math.pi)));
     }
     final sway = math.sin(t * 1.1 + seed) * (kind == 4 ? 0.0 : 0.018);
-    if (ProcPlants.picks(seed, kind)) {
-      // گاهی درخت/کاج/نخل/کاکتوسِ طراحی‌شده با کد به‌جای اسپرایتِ آماده
-      ProcPlants.draw(canvas, kind, p, h * (0.45 + 0.55 * g), t, dark, seed,
-          flip: seed.isOdd, alpha: g * 1.4, sway: sway);
-    } else {
-      WorldSprites.draw(canvas, key, p, h * (0.45 + 0.55 * g),
-          flip: seed.isOdd, alpha: g * 1.4, lean: sway, shadowW: 0.45);
-    }
+    WorldSprites.draw(canvas, key, p, h * (0.45 + 0.55 * g),
+        flip: seed.isOdd, alpha: g * 1.4, lean: sway, shadowW: 0.45);
     // برگ‌ریزانِ درخت‌ها
     if ((kind == 1 || kind == 3) && g >= 1.0) {
       final q = _quantum(seed, t);
