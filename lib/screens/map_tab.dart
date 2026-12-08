@@ -11,6 +11,7 @@ import '../map/map_canvas.dart';
 import '../map/map_ops.dart';
 import '../map/today_focus.dart';
 import '../map/walk_view.dart';
+import '../widgets/map_bridge_tool.dart';
 import '../map/world_painter.dart' show WorldLayer;
 import '../map/sky_weather.dart';
 import '../models/jalali.dart';
@@ -537,6 +538,11 @@ class _MapTabState extends State<MapTab> {
 
           // ویدیوی گره‌ها روی نقشه
           const MapVideoOverlay(),
+
+          // ابزارِ پل (کنارِ نقشه)
+          Positioned.fill(
+            child: MapBridgeTool(cam: cam),
+          ),
 
           // دکمه‌ی تقویمِ «مسیر باورها» (زیرِ دکمه‌ی صدا) + پنلِ شناور
           Positioned.fill(

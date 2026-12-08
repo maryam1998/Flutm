@@ -18,6 +18,7 @@ import 'estimate.dart';
 import '../services/note_fonts.dart';
 import 'foot_shape.dart';
 import 'geometry.dart' as geo;
+import 'goal_bridge.dart';
 import 'grass_cover.dart';
 import 'green_road.dart';
 import 'hit_registry.dart';
@@ -27,6 +28,7 @@ import 'plant_painter.dart';
 import 'spirits.dart';
 import 'today_focus.dart';
 import 'user_state.dart';
+import 'user_bridges.dart';
 import 'wind.dart' show windSway;
 import 'walker_photos.dart';
 import 'world_painter.dart';
@@ -468,6 +470,7 @@ class MapPainter extends CustomPainter {
     _loadMapFilters();
     _pts.clear();
     _walkerPts.clear();
+    UserBridges.paths.clear();
     // مسیرهای فریمِ قبل، برای چمنِ زیرِ شاخه‌ها
     final grassPaths = [for (final tw in hits.twigs.values) tw.pts];
     hits.clear();
@@ -2771,6 +2774,8 @@ class MapPainter extends CustomPainter {
     final mark = Color.lerp(ink, const Color(0xFFFFF6CF), p)!;
     _dashDot(c, path, mark, dotW, op, arrow * 1.8);
     _arrowHead(c, path, mark, arrow, math.min(1.0, op + 0.1));
+    UserBridges.paintOn(
+        c, 'br:${a.id}', path, state.extra['bridges'], isDark);
     if (cam.scale < 0.3) return;
 
     // شاخه‌ی شکوفه کنارِ مسیرِ شاخه‌ی رشدکرده (کنار می‌نشیند، رویش نمی‌افتد)
@@ -2852,6 +2857,9 @@ class MapPainter extends CustomPainter {
           dark: isDark, tint: col, detail: cam.scale >= 0.2 ? 1.0 : 0.0);
       GreenRoad.paint(canvas, path, w * 1.18, _goalGreen(g), g.id.hashCode,
           dark: isDark, detail: cam.scale >= 0.2);
+      GoalBridge.paint(canvas, path, w, dark: isDark);
+      UserBridges.paintOn(
+          canvas, 'main:${g.id}', path, state.extra['bridges'], isDark);
       return;
     }
     final body = isDark
