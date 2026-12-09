@@ -76,6 +76,29 @@ class GrassCover {
     _glow(c, o + ui.Offset(0, w * 0.18), w * 0.85, 0.16 + 0.26 * p, dark);
   }
 
+  /// لکه‌ی بیضوی با لبه‌ی خیلی نرم (شعاعِ واحد؛ با scale بزرگ می‌شود)
+  static ui.Paint _unit(ui.Color col, double a) => ui.Paint()
+    ..shader = ui.Gradient.radial(ui.Offset.zero, 1.0, [
+      col.withValues(alpha: a),
+      col.withValues(alpha: a * 0.88),
+      col.withValues(alpha: a * 0.38),
+      col.withValues(alpha: 0),
+    ], const [0.0, 0.5, 0.8, 1.0]);
+
+  static void _blob(ui.Canvas c, ui.Paint unit, ui.Offset o, double rx, double ry) {
+    c.save();
+    c.translate(o.dx, o.dy);
+    c.scale(rx, ry);
+    c.drawCircle(ui.Offset.zero, 1.0, unit);
+    c.restore();
+  }
+
+  /// پرزهای ریز روی چمنزار: تیغه‌ی چمن و گل‌های وحشی
+  static const List<String> _wild = [
+    'grass_blades', 'flower_daisy', 'grass_blades', 'flower_poppy',
+    'grass_blades', 'flower_violet', 'flowers',
+  ];
+
   static void paint(ui.Canvas c, MapState s, Iterable<Goal> goals,
       List<List<ui.Offset>> paths, ui.Rect view, double zoom, bool dark) {
     WorldSprites.ensure();
@@ -113,61 +136,84 @@ class GrassCover {
       }
     }
 
-    // زیرِ مسیرها: بسترِ سبزِ پیوسته و نرم (نه نقطه‌نقطه). با پیشرفت، پهن‌تر و
-    // پررنگ‌تر می‌شود تا زمینِ دورِ جاده‌ی خاکی هم کم‌کم چمن شود.
-    final bed = dark ? const ui.Color(0xFF3F7A2C) : const ui.Color(0xFF7DB847);
-    final bedLight = dark ? const ui.Color(0xFF4F8F37) : const ui.Color(0xFF93CC5A);
-    final wide = 70 + 300 * p;
-    ui.Paint stroke(ui.Color col, double w, double a, double blur) =>
-        ui.Paint()
-          ..style = ui.PaintingStyle.stroke
-          ..strokeCap = ui.StrokeCap.round
-          ..strokeJoin = ui.StrokeJoin.round
-          ..strokeWidth = w
-          ..color = col.withValues(alpha: a.clamp(0.0, 1.0).toDouble())
-          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blur);
-    final soft = stroke(bed, wide, 0.20 + 0.32 * p, wide * 0.28);
-    final mid = stroke(bed, wide * 0.62, 0.14 + 0.28 * p, wide * 0.16);
-    final core = stroke(bedLight, wide * 0.34, 0.10 + 0.22 * p, wide * 0.10);
+    // ── چمنزارِ طبیعی ─────────────────────────────────────────────────────
+    // زمینِ بیابان خودش سبز می‌شود: لکه‌های بیضیِ نرم و نامنظم (سه تُن: روشنِ
+    // زرد‌مایل در لبه، سبزِ میانی، سبزِ پررنگ در دل) که کنارِ هم می‌نشینند و لبه‌شان
+    // کم‌کم در شن حل می‌شود؛ هرچه پیشرفت بیشتر، پهن‌تر و پررنگ‌تر.
+    final cLight = _unit(dark ? const ui.Color(0xFF5E9A3E) : const ui.Color(0xFFB4D26A), 0.30 + 0.22 * p);
+    final cMid = _unit(dark ? const ui.Color(0xFF3F7F2C) : const ui.Color(0xFF86BE4A), 0.30 + 0.26 * p);
+    final cDeep = _unit(dark ? const ui.Color(0xFF2F6A22) : const ui.Color(0xFF63A23A), 0.22 + 0.26 * p);
+    final reach = 85 + 230 * p; // فاصله‌ی سبز شدن از دو طرف مسیر
+    final step = detail ? 46.0 : 90.0;
+    final samples = <List<(ui.Offset, ui.Offset, int)>>[];
     var k = 0;
     for (final pts in paths) {
       if (pts.length < 2) continue;
-      final path = ui.Path()..moveTo(pts.first.dx, pts.first.dy);
-      var inView = false;
-      for (final o in pts) {
-        path.lineTo(o.dx, o.dy);
-        if (!inView && view.inflate(wide).contains(o)) inView = true;
-      }
-      if (!inView) continue;
-      c.drawPath(path, soft);
-      c.drawPath(path, mid);
-      c.drawPath(path, core);
-      if (!detail) continue;
-      // چند توفِ چمنِ درشت و کم‌تراکم روی بستر (فقط برای بافت)
+      final out = <(ui.Offset, ui.Offset, int)>[];
       var carry = 0.0;
       for (var i = 1; i < pts.length; i++) {
         final seg = pts[i] - pts[i - 1];
         final len = seg.distance;
         if (len <= 0) continue;
+        final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
         while (carry <= len) {
-          final o = pts[i - 1] + seg * (carry / len);
-          carry += 70;
           k++;
-          if (!cull.contains(o)) continue;
-          final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
-          final side = (_h(k + 3) - 0.5) * 2 * wide * 0.32;
-          final tw = 60 + 60 * p;
-          final to = o + nrm * side;
-          _ground(c, to, tw, p, dark);
-          _tuft(c, _pick(_turfs, k), to, tw, 0.55 + 0.4 * p, k);
-          if (p > 0.3 && k % 3 == 0) {
-            final bw = 36 + 34 * p;
-            final bo = o - nrm * side;
-            _ground(c, bo, bw, p, dark);
-            _tuft(c, _pick(_bushes, k ~/ 3), bo, bw, 1.0, k);
-          }
+          final o = pts[i - 1] + seg * (carry / len);
+          if (view.inflate(reach * 1.4).contains(o)) out.add((o, nrm, k));
+          carry += step;
         }
         carry -= len;
+      }
+      samples.add(out);
+    }
+    // لایه‌ی ۱: روشن و پهن (لبه‌ی محو)، ۲: میانی، ۳: پررنگ و کوچک
+    for (var layer = 0; layer < 3; layer++) {
+      for (final out in samples) {
+        for (final (o, nrm, id) in out) {
+          for (var side = -1; side <= 1; side += 2) {
+            final h1 = _h(id * 7 + side * 13 + layer * 101);
+            final h2 = _h(id * 11 + side * 5 + layer * 59);
+            final lateral = side * reach * (0.12 + 0.50 * h1) * (layer == 0 ? 1.0 : layer == 1 ? 0.75 : 0.5);
+            final along = (h2 - 0.5) * step * 1.4;
+            final seg = ui.Offset(nrm.dy, -nrm.dx);
+            final ctr = o + nrm * lateral + seg * along;
+            final rr = reach * (layer == 0 ? 0.62 : layer == 1 ? 0.46 : 0.30) * (0.7 + 0.6 * h2);
+            _blob(c, layer == 0 ? cLight : layer == 1 ? cMid : cDeep, ctr, rr, rr * 0.72);
+          }
+          if (layer == 1) _blob(c, cMid, o, reach * 0.30, reach * 0.22); // زیرِ خودِ جاده
+        }
+      }
+    }
+    if (detail) {
+      // پرزِ چمنزار: چمن‌های درشت، بوته‌ها، تیغه‌ها و گل‌های وحشی
+      for (final out in samples) {
+        for (final (o, nrm, id) in out) {
+          if (id % 2 == 1 && id % 3 != 0) continue;
+          for (var side = -1; side <= 1; side += 2) {
+            final h1 = _h(id * 3 + side * 17);
+            final to = o + nrm * (side * reach * (0.10 + 0.45 * h1));
+            if (!cull.contains(to)) continue;
+            final tw = 54 + 62 * p * (0.6 + 0.6 * h1);
+            if (id % 2 == 0) {
+              _tuft(c, _pick(_turfs, id + side), to, tw, 0.5 + 0.45 * p, id + side);
+            }
+            if (p > 0.25 && (id + side) % 4 == 0) {
+              final bo = to + ui.Offset((h1 - 0.5) * 70, 18 + 30 * h1);
+              _tuft(c, _pick(_bushes, id), bo, 34 + 34 * p, 1.0, id);
+            }
+            // تیغه‌ها و گل‌های ریز
+            final nw = 1 + (3 * p).round();
+            for (var j = 0; j < nw; j++) {
+              final hh = _h(id * 31 + j * 7 + side);
+              final key = _wild[(id + j * 3 + side.abs()) % _wild.length];
+              if (!WorldSprites.has(key)) continue;
+              final wo = to + ui.Offset((hh - 0.5) * 140, (_h(id + j * 19) - 0.3) * 80);
+              if (!cull.contains(wo)) continue;
+              WorldSprites.draw(c, key, wo, 20 + 16 * hh, flip: j.isOdd,
+                  alpha: 0.75 + 0.25 * p, shadow: false);
+            }
+          }
+        }
       }
     }
 
