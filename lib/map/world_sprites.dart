@@ -39,11 +39,15 @@ class WorldSprites {
     'flower_daisy',
     'flower_poppy',
     'flower_violet',
+    'grass_clump_a',
+    'grass_clump_b',
+    'bush_round',
   ];
 
   static const Set<String> _greenery = {
     'cactus', 'palm', 'oak', 'blossom_tree', 'flowers', 'olive_bush',
     'leaf_bush', 'grass_patch', 'grass_blades', 'patch_a', 'patch_b', 'pine',
+    'grass_clump_a', 'grass_clump_b', 'bush_round',
   };
 
   static final Map<String, ui.Image> _imgs = {};

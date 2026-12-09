@@ -39,11 +39,41 @@ class GrassCover {
           ], const [0.0, 0.55, 1.0]));
   }
 
+  /// نسبتِ ارتفاع به پهنا برای هر تصویرِ چمن/بوته
+  static const Map<String, double> _ratio = {
+    'grass_patch': 0.62,
+    'grass_clump_a': 0.60,
+    'grass_clump_b': 0.76,
+    'bush_round': 0.78,
+    'leaf_bush': 0.68,
+    'patch_a': 0.68,
+  };
+
+  /// تنوعِ چمن‌ها و بوته‌ها (هرکدام که لود نشد کنار گذاشته می‌شود)
+  static const List<String> _turfs = [
+    'grass_clump_a', 'grass_patch', 'grass_clump_b', 'grass_clump_a',
+    'grass_clump_b', 'grass_patch',
+  ];
+  static const List<String> _bushes = ['bush_round', 'leaf_bush', 'bush_round', 'patch_a'];
+
+  static String _pick(List<String> pool, int seed) {
+    final n = pool.length;
+    for (var i = 0; i < n; i++) {
+      final k = pool[(seed.abs() + i) % n];
+      if (WorldSprites.has(k)) return k;
+    }
+    return 'grass_patch';
+  }
+
   static void _tuft(ui.Canvas c, String key, ui.Offset center, double w, double a, int seed) {
-    // grass_patch حدوداً ۳۰۰×۱۸۵ است
-    final h = w * (key == 'grass_patch' ? 0.62 : 0.68);
+    final h = w * (_ratio[key] ?? 0.68);
     WorldSprites.draw(c, key, center + ui.Offset(0, h / 2), h,
         flip: seed.isOdd, alpha: a, shadow: false);
+  }
+
+  /// زمینِ سبزِ کمرنگ زیرِ هر توف/بوته تا خاک همان محدوده هم کمی سبز شود
+  static void _ground(ui.Canvas c, ui.Offset o, double w, double p, bool dark) {
+    _glow(c, o + ui.Offset(0, w * 0.18), w * 0.85, 0.16 + 0.26 * p, dark);
   }
 
   static void paint(ui.Canvas c, MapState s, Iterable<Goal> goals,
@@ -76,8 +106,10 @@ class GrassCover {
       for (var i = 0; i < n; i++) {
         final an = i * 2 * math.pi / n + _h(seed + i);
         final d = r * (0.28 + 0.34 * _h(seed + i + 40));
-        _tuft(c, 'grass_patch', o + ui.Offset(math.cos(an) * d, math.sin(an) * d * 0.7),
-            40 + 45 * lv * (0.5 + _h(seed + i + 80)), 0.65 + 0.35 * lv, seed + i);
+        final tw = 40 + 45 * lv * (0.5 + _h(seed + i + 80));
+        final to = o + ui.Offset(math.cos(an) * d, math.sin(an) * d * 0.7);
+        _ground(c, to, tw, lv, dark);
+        _tuft(c, _pick(_turfs, seed + i), to, tw, 0.65 + 0.35 * lv, seed + i);
       }
     }
 
@@ -94,7 +126,7 @@ class GrassCover {
           ..strokeWidth = w
           ..color = col.withValues(alpha: a.clamp(0.0, 1.0).toDouble())
           ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blur);
-    final soft = stroke(bed, wide, 0.16 + 0.30 * p, wide * 0.28);
+    final soft = stroke(bed, wide, 0.20 + 0.32 * p, wide * 0.28);
     final mid = stroke(bed, wide * 0.62, 0.14 + 0.28 * p, wide * 0.16);
     final core = stroke(bedLight, wide * 0.34, 0.10 + 0.22 * p, wide * 0.10);
     var k = 0;
@@ -119,15 +151,20 @@ class GrassCover {
         if (len <= 0) continue;
         while (carry <= len) {
           final o = pts[i - 1] + seg * (carry / len);
-          carry += 90;
+          carry += 70;
           k++;
           if (!cull.contains(o)) continue;
           final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
           final side = (_h(k + 3) - 0.5) * 2 * wide * 0.32;
-          _tuft(c, 'grass_patch', o + nrm * side, 46 + 50 * p, 0.35 + 0.4 * p, k);
-          if (p > 0.35 && k % 5 == 0) {
-            _tuft(c, k % 10 == 0 ? 'leaf_bush' : 'patch_a',
-                o - nrm * side, 20 + 22 * p, 1.0, k);
+          final tw = 60 + 60 * p;
+          final to = o + nrm * side;
+          _ground(c, to, tw, p, dark);
+          _tuft(c, _pick(_turfs, k), to, tw, 0.55 + 0.4 * p, k);
+          if (p > 0.3 && k % 3 == 0) {
+            final bw = 36 + 34 * p;
+            final bo = o - nrm * side;
+            _ground(c, bo, bw, p, dark);
+            _tuft(c, _pick(_bushes, k ~/ 3), bo, bw, 1.0, k);
           }
         }
         carry -= len;
