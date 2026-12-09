@@ -18,7 +18,6 @@ import 'estimate.dart';
 import '../services/note_fonts.dart';
 import 'foot_shape.dart';
 import 'geometry.dart' as geo;
-import 'goal_bridge.dart';
 import 'grass_cover.dart';
 import 'green_road.dart';
 import 'hit_registry.dart';
@@ -512,11 +511,7 @@ class MapPainter extends CustomPainter {
         canvas.save();
         canvas.translate(sp.$1.dx, sp.$1.dy);
         canvas.rotate(sp.$2);
-        if (sp.$3 == 0) {
-          _drawBridge(canvas);
-        } else {
-          _drawTunnel(canvas);
-        }
+        if (sp.$3 != 0) _drawTunnel(canvas); // پلِ خودکار حذف شد
         canvas.restore();
       }
     }
@@ -2361,16 +2356,13 @@ class MapPainter extends CustomPainter {
       canvas.save();
       canvas.translate(c.dx, c.dy);
       canvas.rotate(math.atan2(d.dy, d.dx));
-      if (sp.$2 == 0) {
-        _drawBridge(canvas);
-      } else {
-        _drawTunnel(canvas);
-      }
+      if (sp.$2 != 0) _drawTunnel(canvas); // پلِ خودکار حذف شد
       canvas.restore();
     }
   }
 
   /// پلِ چوبی (نگاه از بالا): محورِ x = جهتِ جاده، محورِ y = عرضِ جاده
+  // ignore: unused_element
   void _drawBridge(Canvas canvas) {
     const half = 34.0, hw = 19.0;
     final wood = isDark ? const Color(0xFF8A5E36) : const Color(0xFFB07A45);
@@ -2857,7 +2849,7 @@ class MapPainter extends CustomPainter {
           dark: isDark, tint: col, detail: cam.scale >= 0.2 ? 1.0 : 0.0);
       GreenRoad.paint(canvas, path, w * 1.18, _goalGreen(g), g.id.hashCode,
           dark: isDark, detail: cam.scale >= 0.2);
-      GoalBridge.paint(canvas, path, w, dark: isDark);
+      // پلِ خودکار (با نهر) حذف شد؛ پل‌ها را کاربر خودش با ابزارِ پل می‌گذارد
       UserBridges.paintOn(
           canvas, 'main:${g.id}', path, state.extra['bridges'], isDark);
       return;

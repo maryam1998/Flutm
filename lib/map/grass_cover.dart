@@ -81,9 +81,37 @@ class GrassCover {
       }
     }
 
-    // زیرِ مسیرها: در فاصله‌های ثابت لکه‌ی چمن، گاهی بوته (بدونِ شلوغی)
+    // زیرِ مسیرها: بسترِ سبزِ پیوسته و نرم (نه نقطه‌نقطه). با پیشرفت، پهن‌تر و
+    // پررنگ‌تر می‌شود تا زمینِ دورِ جاده‌ی خاکی هم کم‌کم چمن شود.
+    final bed = dark ? const ui.Color(0xFF3F7A2C) : const ui.Color(0xFF7DB847);
+    final bedLight = dark ? const ui.Color(0xFF4F8F37) : const ui.Color(0xFF93CC5A);
+    final wide = 70 + 300 * p;
+    ui.Paint stroke(ui.Color col, double w, double a, double blur) =>
+        ui.Paint()
+          ..style = ui.PaintingStyle.stroke
+          ..strokeCap = ui.StrokeCap.round
+          ..strokeJoin = ui.StrokeJoin.round
+          ..strokeWidth = w
+          ..color = col.withValues(alpha: a.clamp(0.0, 1.0).toDouble())
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blur);
+    final soft = stroke(bed, wide, 0.16 + 0.30 * p, wide * 0.28);
+    final mid = stroke(bed, wide * 0.62, 0.14 + 0.28 * p, wide * 0.16);
+    final core = stroke(bedLight, wide * 0.34, 0.10 + 0.22 * p, wide * 0.10);
     var k = 0;
     for (final pts in paths) {
+      if (pts.length < 2) continue;
+      final path = ui.Path()..moveTo(pts.first.dx, pts.first.dy);
+      var inView = false;
+      for (final o in pts) {
+        path.lineTo(o.dx, o.dy);
+        if (!inView && view.inflate(wide).contains(o)) inView = true;
+      }
+      if (!inView) continue;
+      c.drawPath(path, soft);
+      c.drawPath(path, mid);
+      c.drawPath(path, core);
+      if (!detail) continue;
+      // چند توفِ چمنِ درشت و کم‌تراکم روی بستر (فقط برای بافت)
       var carry = 0.0;
       for (var i = 1; i < pts.length; i++) {
         final seg = pts[i] - pts[i - 1];
@@ -91,18 +119,15 @@ class GrassCover {
         if (len <= 0) continue;
         while (carry <= len) {
           final o = pts[i - 1] + seg * (carry / len);
-          carry += 42;
+          carry += 90;
           k++;
           if (!cull.contains(o)) continue;
-          _glow(c, o, 34 + 60 * p, 0.10 + 0.22 * p, dark);
-          if (!detail) continue;
-          final j = ui.Offset((_h(k) - 0.5) * 22, (_h(k + 7) - 0.5) * 18);
-          _tuft(c, 'grass_patch', o + j, 38 + 52 * p, 0.55 + 0.45 * p, k);
-          if (p > 0.35 && k % 7 == 0) {
-            final side = k.isEven ? 1.0 : -1.0;
-            final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
-            _tuft(c, k % 14 == 0 ? 'leaf_bush' : 'patch_a', o + nrm * (side * (30 + 20 * p)),
-                20 + 22 * p, 1.0, k);
+          final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
+          final side = (_h(k + 3) - 0.5) * 2 * wide * 0.32;
+          _tuft(c, 'grass_patch', o + nrm * side, 46 + 50 * p, 0.35 + 0.4 * p, k);
+          if (p > 0.35 && k % 5 == 0) {
+            _tuft(c, k % 10 == 0 ? 'leaf_bush' : 'patch_a',
+                o - nrm * side, 20 + 22 * p, 1.0, k);
           }
         }
         carry -= len;
