@@ -1775,6 +1775,7 @@ class WorldLayer {
   static double _vf(_El e, int n) => (((e.v + 1) * 7919 + n * 104729) % 997) / 997.0;
 
   static void _grass(Canvas c, _El e, double p, double t) {
+    if (e.v % 3 != 0) return; // چمنِ کم؛ سبزی را رنگ‌آمیزیِ زمین می‌سازد
     if (WorldSprites.has('grass_blades')) {
       // مرحله‌ی اول سرسبزی: دسته‌های کوچکِ تیغه‌ی چمن (۱ تا ۳ تا، نامنظم)
       final n = 1 + (e.v % 3);

@@ -1010,7 +1010,7 @@ class MapSpirits {
   static void _paintGrass(
       Canvas canvas, Rect view, double z, double t, bool dark, int prog) {
     if (prog <= 0 || z < 0.15) return;
-    final cov = math.min(1.0, prog / 80.0) * 0.42;
+    final cov = math.min(1.0, prog / 80.0) * 0.08; // کم و پراکنده
     const cell = 118.0;
     final x0 = (view.left / cell).floor() - 1, x1 = (view.right / cell).floor() + 1;
     final y0 = (view.top / cell).floor() - 1, y1 = (view.bottom / cell).floor() + 1;

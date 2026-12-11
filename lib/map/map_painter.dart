@@ -2763,7 +2763,7 @@ class MapPainter extends CustomPainter {
     GreenRoad.paint(c, path, math.max(8.0, w * 2.2) * (0.7 + 0.3 * p), p,
         a.id.hashCode, dark: isDark, detail: cam.scale >= 0.3);
     // روی چمن، خط‌چین روشن می‌شود تا خوانا بماند
-    final mark = Color.lerp(ink, const Color(0xFFFFF6CF), p)!;
+    final mark = Color.lerp(ink, isDark ? const Color(0xFFFFF6CF) : const Color(0xFF2F5D3A), p)!;
     _dashDot(c, path, mark, dotW, op, arrow * 1.8);
     _arrowHead(c, path, mark, arrow, math.min(1.0, op + 0.1));
     UserBridges.paintOn(

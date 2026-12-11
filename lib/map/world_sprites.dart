@@ -110,21 +110,16 @@ class WorldSprites {
     c.save();
     c.translate(base.dx, base.dy);
     // پای درخت‌ها، نخل و کاکتوس: چمنی که با پیشرفت بزرگ‌تر می‌شود
-    final turf = _imgs['grass_patch'];
-    if (turf != null &&
-        greenLevel > 0 &&
+    if (greenLevel > 0 &&
         const {'palm', 'oak', 'blossom_tree', 'cactus'}.contains(key)) {
-      final tw = w * (0.6 + 0.7 * greenLevel);
-      final th = tw * turf.height / turf.width;
-      _p.color = ui.Color.fromRGBO(255, 255, 255, alpha.clamp(0.0, 1.0).toDouble());
-      _p.colorFilter = dark
-          ? const ui.ColorFilter.mode(ui.Color(0xFFE6E8E0), ui.BlendMode.modulate)
-          : null;
-      c.drawImageRect(
-          turf,
-          ui.Rect.fromLTWH(0, 0, turf.width.toDouble(), turf.height.toDouble()),
-          ui.Rect.fromCenter(center: ui.Offset.zero, width: tw, height: th),
-          _p);
+      // سبزیِ نرمِ پای درخت (به‌جای تکرارِ تصویرِ چمن)
+      final tw = w * (0.8 + 0.7 * greenLevel);
+      _p.color = const ui.Color(0x4058A869);
+      _p.colorFilter = null;
+      _p.maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, math.max(1.0, tw * 0.12));
+      c.drawOval(
+          ui.Rect.fromCenter(center: ui.Offset.zero, width: tw, height: tw * 0.36), _p);
+      _p.maskFilter = null;
     }
     if (shadow) {
       // سایه‌ی یکدست: نور از بالا-چپ → سایه به راست و کمی پایین کشیده می‌شود؛

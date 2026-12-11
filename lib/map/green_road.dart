@@ -31,21 +31,23 @@ class GreenRoad {
     if (p <= 0) return;
     WorldSprites.ensure();
     WorldSprites.dark = dark;
-    final edge = dark ? const Color(0xFF3F7A2C) : const Color(0xFF5C9A32);
-    final body = dark ? const Color(0xFF63A53B) : const Color(0xFF86C247);
-    final light = dark ? const Color(0xFF85C14C) : const Color(0xFFA9D95E);
-    final soft = math.max(1.0, width * 0.22);
-    c.drawPath(path, _line(edge, width * (1.2 + 0.6 * p), 0.20 + 0.35 * p, soft));
-    c.drawPath(path, _line(edge, width * 1.08, p));
-    c.drawPath(path, _line(body, width * 0.86, p));
-    c.drawPath(path, _line(light, width * 0.38, 0.55 * p, soft));
+    // رنگِ‌آمیزیِ محوِ زمین (بدونِ لبه‌ی سخت)
+    final k = dark ? 0.9 : 1.0;
+    c.drawPath(
+        path,
+        _line(const Color(0xFFA8D59A), width * (1.5 + 0.7 * p),
+            (0.18 + 0.20 * p) * k, math.max(2.0, width * 0.45)));
+    c.drawPath(
+        path,
+        _line(const Color(0xFF58A869), width * (0.8 + 0.3 * p), 0.22 * p * k,
+            math.max(1.5, width * 0.3)));
     if (!detail) return;
 
     const flowers = ['flower_daisy', 'flower_poppy', 'flower_violet'];
     var i = seed & 0xFFFF;
     for (final m in path.computeMetrics()) {
       // حاشیه‌ی چمن در دو طرف
-      for (var d = 8.0; d < m.length - 6; d += 24) {
+      for (var d = 8.0; d < m.length - 6; d += 130) {
         i++;
         final tg = m.getTangentForOffset(d);
         if (tg == null) continue;
@@ -55,14 +57,14 @@ class GreenRoad {
         WorldSprites.draw(c, 'grass_blades', at, (8 + 7 * _h(i + 3)) * (0.5 + 0.5 * p),
             flip: i.isOdd, alpha: p * 1.4, shadow: false);
         // گل‌ها کمی بیرون‌تر
-        if (p >= 0.25 && i % (p >= 0.7 ? 2 : 4) == 0) {
+        if (p >= 0.4 && i % 3 == 0) {
           final f = tg.position - n * (side * (width * 0.7 + 8 * _h(i + 9)));
           WorldSprites.draw(c, flowers[i % 3], f, 12 + 9 * _h(i + 5) * p,
               flip: i.isOdd, alpha: p * 1.5, shadowW: 0.3);
         }
-        if (p >= 0.5 && i % 11 == 0) {
+        if (p >= 0.6 && i % 5 == 0) {
           final b = tg.position + n * (side * (width * 0.9 + 16));
-          WorldSprites.draw(c, i % 22 == 0 ? 'flowers' : 'leaf_bush', b, 18 + 10 * p,
+          WorldSprites.draw(c, i % 10 == 0 ? 'flowers' : 'leaf_bush', b, 18 + 10 * p,
               flip: i.isOdd, alpha: p * 1.4, shadowW: 0.4);
         }
       }
