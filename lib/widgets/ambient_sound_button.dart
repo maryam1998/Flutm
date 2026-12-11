@@ -59,6 +59,12 @@ class _AmbientSoundButtonState extends State<AmbientSoundButton>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _fg = state == AppLifecycleState.resumed;
+    // خروج از برنامه: صدای ضبط‌شده هم قطع شود
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      MapVoicePlayer.instance.stop();
+    }
     _sync();
   }
 
@@ -89,8 +95,8 @@ class _AmbientSoundButtonState extends State<AmbientSoundButton>
     final s = AmbientSound.instance;
     s.update(night: widget.night, green: green, dawn: widget.dawn);
     s.setDucked(MapVoicePlayer.instance.playing.value.isNotEmpty);
-    // اگر «ادامه در بقیه‌ی تب‌ها و پس‌زمینه» روشن باشد، تب و حالتِ برنامه مهم نیست
-    s.setActive(s.keepPlaying.value || (kMainTabIndex.value == 1 && _fg));
+    // بیرون از برنامه همیشه قطع؛ تنظیم فقط برای تب‌های دیگر است
+    s.setActive(_fg && (s.keepPlaying.value || kMainTabIndex.value == 1));
   }
 
   @override

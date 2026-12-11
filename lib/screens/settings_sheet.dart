@@ -704,9 +704,9 @@ class _SettingsSheetState extends State<_SettingsSheet> {
         ValueListenableBuilder<bool>(
           valueListenable: AmbientSound.instance.keepPlaying,
           builder: (_, keep, __) => _switchRow(
-            title: 'ادامه‌ی صدای نقشه در بقیه‌ی تب‌ها و پس‌زمینه',
+            title: 'ادامه‌ی صدای نقشه در بقیه‌ی تب‌ها',
             subtitle:
-                'روشن: صدای طبیعتِ نقشه در تب‌های دیگر و وقتی برنامه را می‌بندی/می‌روی بیرون هم پخش می‌شود؛ خاموش: فقط داخل تب هدف‌گذاری',
+                'روشن: صدای طبیعت در تب‌های دیگر هم پخش می‌شود؛ خاموش: فقط در تب هدف‌گذاری. با خروج از برنامه قطع می‌شود',
             value: keep,
             onChanged: (v) => AmbientSound.instance.setKeepPlaying(v),
           ),
