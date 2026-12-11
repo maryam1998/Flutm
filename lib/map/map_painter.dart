@@ -470,31 +470,21 @@ class MapPainter extends CustomPainter {
     _pts.clear();
     _walkerPts.clear();
     UserBridges.paths.clear();
-    // مسیرهای فریمِ قبل، برای چمنِ زیرِ شاخه‌ها
-    final grassPaths = [for (final tw in hits.twigs.values) tw.pts];
     hits.clear();
     _lateHits.clear();
     _windT = _t;
     canvas.save();
     canvas.translate(cam.x, cam.y);
     canvas.scale(cam.scale);
+    if (state.extra['worldOff'] != true && worldCutoffOrd == null) {
+      GrassCover.prepare(state, state.goals.where((g) => !_isHidden(g)));
+    } else {
+      GrassCover.clear();
+    }
     // دنیای در حال رشد (زمین سرسبز، جاده، خانه، ماشین…) زیرِ همه‌ی نقشه
     WorldLayer.paint(canvas, state, cam, size, _t, isDark, isOnTop: isOnTop);
     // موجِ شکرگزاری + درخت/چشمه‌هایی که با شکرگزاری زنده می‌شوند (زیرِ جاده‌ها)
     final spSc = cam.scale <= 0 ? 1.0 : cam.scale;
-    if (state.extra['worldOff'] != true && worldCutoffOrd == null) {
-      GrassCover.paint(
-          canvas,
-          state,
-          state.goals.where((g) => !_isHidden(g)),
-          grassPaths,
-          Rect.fromLTWH(-cam.x / spSc, -cam.y / spSc, size.width / spSc,
-              size.height / spSc),
-          spSc,
-          isDark);
-    } else {
-      WorldSprites.greenLevel = 0;
-    }
     if (state.extra['worldOff'] != true && worldCutoffOrd == null) {
       MapSpirits.paintLife(
           canvas,

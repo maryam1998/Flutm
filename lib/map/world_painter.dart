@@ -11,6 +11,7 @@ import 'day_cycle.dart';
 import 'estimate.dart';
 import '../theme/vazir_font.dart';
 import 'geometry.dart' as geo;
+import 'grass_cover.dart';
 import 'hit_registry.dart';
 import 'plant_painter.dart' show drawRoadBush;
 import 'seeded.dart';
@@ -1480,6 +1481,7 @@ class WorldLayer {
           _fill(isDark
               ? const Color.fromRGBO(6, 9, 22, 0.35)
               : const Color.fromRGBO(214, 190, 140, 0.16)));
+      GrassCover.paint(canvas, vv, isDark); // چمنزارهای سراسرِ بیابان
       // تپه‌های ماسه‌ای در همه‌ی زوم‌ها، نامنظم و بدونِ تکرارِ کاشی‌وار
       _dunes(canvas, vv, seed, isDark);
     }

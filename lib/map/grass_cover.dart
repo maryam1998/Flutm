@@ -26,129 +26,174 @@ class GrassCover {
     return v - v.floorToDouble();
   }
 
-  static const ui.Color _soft = ui.Color(0xFFA8D59A);
-  static const ui.Color _deep = ui.Color(0xFF58A869);
+  // ── ورودی‌ها (از prepare) ──
+  static double _p = 0;
+  static List<(ui.Offset, double)> _spots = const [];
 
-  /// لکه‌ی آبرنگیِ نرم (شعاعِ واحد) که لبه‌اش کامل در شن محو می‌شود
-  static ui.Paint _unit(ui.Color col, double a) => ui.Paint()
-    ..shader = ui.Gradient.radial(ui.Offset.zero, 1.0, [
-      col.withValues(alpha: a),
-      col.withValues(alpha: a * 0.85),
-      col.withValues(alpha: a * 0.35),
-      col.withValues(alpha: 0),
-    ], const [0.0, 0.5, 0.78, 1.0]);
-
-  static void _blob(ui.Canvas c, ui.Paint unit, ui.Offset o, double r, int seed) {
-    c.save();
-    c.translate(o.dx, o.dy);
-    c.rotate((_h(seed + 3) - 0.5) * 1.4);
-    c.scale(r * (0.85 + 0.45 * _h(seed + 5)), r * (0.55 + 0.30 * _h(seed + 7)));
-    c.drawCircle(ui.Offset.zero, 1.0, unit);
-    c.restore();
-  }
-
-  static void _tuft(ui.Canvas c, String key, ui.Offset o, double h, int seed) {
-    if (!WorldSprites.has(key)) return;
-    WorldSprites.draw(c, key, o, h, flip: seed.isOdd, alpha: 0.9, shadow: false);
-  }
-
-  static void paint(ui.Canvas c, MapState s, Iterable<Goal> goals,
-      List<List<ui.Offset>> paths, ui.Rect view, double zoom, bool dark) {
-    WorldSprites.ensure();
-    WorldSprites.dark = dark;
+  static void prepare(MapState s, Iterable<Goal> goals) {
     final all = <String>{};
-    final spots = <(ui.Offset, double, int)>[];
-    var gi = 0;
+    final spots = <(ui.Offset, double)>[];
     for (final g in goals) {
       final d = <String>{};
       _days(g.logs, g.actions, d);
       all.addAll(d);
-      gi++;
-      spots.add((ui.Offset(g.x, g.y), _level(d.length), gi * 101));
+      spots.add((ui.Offset(g.x, g.y), _level(d.length)));
     }
     for (final r in s.rings) {
       _days(r.logs, r.actions, all);
     }
-    final p = _level(all.length);
-    WorldSprites.greenLevel = p;
-    if (p <= 0) return;
-    final me = ui.Offset(s.me.x, s.me.y);
+    _p = _level(all.length);
+    spots.add((ui.Offset(s.me.x, s.me.y), _p));
+    _spots = spots;
+    WorldSprites.greenLevel = _p;
+  }
 
-    // هر بخشِ نقشه به اندازه‌ی پیشرفتِ هدفِ نزدیکش سبز می‌شود
-    double localLevel(ui.Offset o) {
-      var lv = p * 0.5;
-      for (final (at, v, _) in spots) {
-        lv = math.max(lv, v * math.exp(-(o - at).distance / 700));
-      }
-      return lv;
+  static void clear() {
+    _p = 0;
+    WorldSprites.greenLevel = 0;
+  }
+
+  // ── نویزِ طبیعی: شکلِ چمنزارها بی‌نظم و مستقل از جاده‌هاست ──
+  static double _hash(int x, int y) => _h((x * 157 + y * 113) % 10007);
+
+  static double _noise(double x, double y) {
+    final xi = x.floor(), yi = y.floor();
+    var fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    final a = _hash(xi, yi), b = _hash(xi + 1, yi);
+    final c = _hash(xi, yi + 1), d = _hash(xi + 1, yi + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+
+  static double _field(double x, double y) {
+    // پیچاندنِ مختصات تا لبه‌ها دندانه‌دار و غیرِ گرد شوند
+    final wx = x + (_noise(x / 190, y / 190) - 0.5) * 260;
+    final wy = y + (_noise(x / 190 + 31, y / 190 + 17) - 0.5) * 260;
+    var v = _noise(wx / 520, wy / 520) * 0.60 +
+        _noise(wx / 210 + 9, wy / 210 + 4) * 0.28 +
+        _noise(wx / 75, wy / 75) * 0.12;
+    for (final (at, lv) in _spots) {
+      final dx = x - at.dx, dy = y - at.dy;
+      v += 0.16 * lv * math.exp(-(dx * dx + dy * dy) / 360000);
     }
+    return v;
+  }
 
-    final wide = view.inflate(360);
-    final samples = <(ui.Offset, ui.Offset, double, int)>[];
-    var k = 0;
-    for (final pts in paths) {
-      var carry = 0.0;
-      for (var i = 1; i < pts.length; i++) {
-        final seg = pts[i] - pts[i - 1];
-        final len = seg.distance;
-        if (len <= 0) continue;
-        final nrm = ui.Offset(-seg.dy / len, seg.dx / len);
-        while (carry <= len) {
-          k++;
-          final o = pts[i - 1] + seg * (carry / len);
-          if (wide.contains(o)) samples.add((o, nrm, localLevel(o), k));
-          carry += 70;
+  // ── کشِ مسیرها: فقط وقتی دید یا پیشرفت عوض شود دوباره ساخته می‌شود ──
+  static String _key = '';
+  static final List<ui.Path> _layers = [];
+  static final List<(ui.Offset, int)> _props = [];
+  static ui.Path _bladesDark = ui.Path(), _bladesLight = ui.Path();
+
+  static const List<double> _levels = [-0.035, 0.0, 0.065, 0.14];
+  static const List<ui.Color> _colors = [
+    ui.Color(0x70D3D487), // لبه‌ی محوِ زرد‌سبز
+    ui.Color(0xDDAFCA62),
+    ui.Color(0xC093B94C),
+    ui.Color(0xA872A343),
+  ];
+
+  static void _build(ui.Rect area, double step) {
+    final t = 0.64 - 0.30 * _p;
+    _layers
+      ..clear()
+      ..addAll([for (var i = 0; i < _levels.length; i++) ui.Path()]);
+    final nx = (area.width / step).ceil(), ny = (area.height / step).ceil();
+    final grid = [
+      for (var j = 0; j <= ny; j++)
+        [for (var i = 0; i <= nx; i++) _field(area.left + i * step, area.top + j * step)]
+    ];
+    for (var l = 0; l < _levels.length; l++) {
+      final th = t + _levels[l];
+      for (var j = 0; j < ny; j++) {
+        for (var i = 0; i < nx; i++) {
+          final x = area.left + i * step, y = area.top + j * step;
+          final v = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]];
+          if (v.every((e) => e < th)) continue;
+          final q = [
+            ui.Offset(x, y),
+            ui.Offset(x + step, y),
+            ui.Offset(x + step, y + step),
+            ui.Offset(x, y + step),
+          ];
+          final poly = <ui.Offset>[];
+          for (var a = 0; a < 4; a++) {
+            final b = (a + 1) % 4;
+            if (v[a] >= th) poly.add(q[a]);
+            if ((v[a] >= th) != (v[b] >= th)) {
+              poly.add(ui.Offset.lerp(q[a], q[b], (th - v[a]) / (v[b] - v[a]))!);
+            }
+          }
+          _layers[l].addPolygon(poly, true);
         }
-        carry -= len;
       }
     }
 
-    // همه‌ی لکه‌ها در یک لایه‌ی واحد کشیده می‌شوند تا روی‌هم تیره نشوند:
-    // سقفِ شفافیت همیشه بین ۲۵ تا ۴۰ درصد می‌ماند.
-    c.saveLayer(
-        view,
-        ui.Paint()
-          ..color = ui.Color.fromRGBO(
-              0, 0, 0, (0.25 + 0.15 * p) * (dark ? 0.9 : 1.0)));
-    final soft = _unit(_soft, 1.0);
-    final deep = _unit(_deep, 0.85);
-    for (var layer = 0; layer < 2; layer++) {
-      final unit = layer == 0 ? soft : deep;
-      final size = layer == 0 ? 1.0 : 0.6;
-      for (final (o, nrm, lv, id) in samples) {
-        // پیشرفتِ کم: لکه‌های جدا از هم؛ بیشتر: بزرگ‌تر و پیوسته
-        if (_h(id * 13) > 0.25 + lv) continue;
-        final off = nrm * ((_h(id * 7 + layer) - 0.5) * 90 * lv);
-        _blob(c, unit, o + off, (38 + 150 * lv) * size, id + layer * 31);
-      }
-      for (final (at, v, seed) in [(me, p, 11), ...spots]) {
-        if (v <= 0 || !view.inflate(500).contains(at)) continue;
-        final r = (90 + 210 * v) * size;
-        _blob(c, unit, at, r, seed);
-        for (var i = 0; i < 3; i++) {
-          final an = i * 2.1 + _h(seed + i) * 2;
-          final o = at + ui.Offset(math.cos(an), math.sin(an) * 0.6) * (r * 0.7);
-          _blob(c, unit, o, r * 0.6, seed + i * 17 + layer);
+    // بافتِ علف و چند بوته/گل، فقط داخلِ چمنزار (شبکه‌ی ثابت در جهان)
+    _bladesDark = ui.Path();
+    _bladesLight = ui.Path();
+    _props.clear();
+    final cell = math.max(64.0, step * 1.8);
+    for (var cx = (area.left / cell).floor(); cx * cell < area.right; cx++) {
+      for (var cy = (area.top / cell).floor(); cy * cell < area.bottom; cy++) {
+        final id = (cx * 9173 + cy * 6007) % 100003;
+        final o = ui.Offset((cx + _h(id)) * cell, (cy + _h(id + 1)) * cell);
+        final v = _field(o.dx, o.dy);
+        if (v < t) continue;
+        final path = _h(id + 2) < 0.6 ? _bladesDark : _bladesLight;
+        for (var n = -2; n <= 2; n++) {
+          final base = o + ui.Offset(n * 4.0, _h(id + n + 9) * 5);
+          path.moveTo(base.dx, base.dy);
+          path.quadraticBezierTo(base.dx + n * 1.5, base.dy - 7,
+              base.dx + n * 3.5, base.dy - 9 - 7 * _h(id + n + 5));
         }
+        if (v > t + 0.05 && _h(id + 3) < 0.14) _props.add((o, id));
       }
     }
-    c.restore();
+    _props.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+  }
 
-    // جزئیات: فقط چند بوته/چمن در نقاطِ کلیدی
-    if (zoom <= 0.12) return;
-    for (final (o, nrm, lv, id) in samples) {
-      if (lv < 0.2 || id % 11 != 5) continue;
-      final side = id.isEven ? 1.0 : -1.0;
-      _tuft(c, id % 22 == 5 ? 'bush_round' : 'grass_clump_a',
-          o + nrm * (side * (34 + 30 * lv)), 20 + 12 * lv, id);
+  static const List<(String, double)> _kinds = [
+    ('bush_round', 44), ('leaf_bush', 34), ('grass_clump_a', 30),
+    ('grass_clump_b', 34), ('flowers', 22), ('flower_daisy', 22),
+  ];
+
+  /// داخلِ لایه‌ی زمین (زیرِ جاده، درخت و برکه) کشیده می‌شود
+  static void paint(ui.Canvas c, ui.Rect view, bool dark) {
+    if (_p <= 0) return;
+    const snap = 600.0;
+    final area = ui.Rect.fromLTRB(
+        (view.left / snap).floor() * snap,
+        (view.top / snap).floor() * snap,
+        (view.right / snap).ceil() * snap,
+        (view.bottom / snap).ceil() * snap);
+    final step = math.max(28.0, (math.sqrt(area.width * area.height / 9000) / 8).ceil() * 8.0);
+    final key = '$area|$step|${_p.toStringAsFixed(3)}|'
+        '${_spots.map((e) => '${e.$1.dx.round()},${e.$1.dy.round()},${e.$2.toStringAsFixed(2)}').join(';')}';
+    if (key != _key) {
+      _key = key;
+      _build(area, step);
     }
-    for (final (at, v, seed) in spots) {
-      if (v < 0.15 || !view.inflate(200).contains(at)) continue;
-      final side = seed.isEven ? 1.0 : -1.0;
-      _tuft(c, 'grass_clump_b', at + ui.Offset(side * 78, 40), 24 + 14 * v, seed);
-      if (v > 0.4) {
-        _tuft(c, 'bush_round', at + ui.Offset(-side * 88, 22), 28 + 12 * v, seed + 1);
-      }
+    final dim = dark ? 0.55 : 1.0;
+    for (var l = 0; l < _layers.length; l++) {
+      c.drawPath(
+          _layers[l],
+          ui.Paint()
+            ..isAntiAlias = false
+            ..color = _colors[l].withValues(alpha: _colors[l].a * dim));
+    }
+    final stroke = ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeCap = ui.StrokeCap.round
+      ..strokeWidth = 2.2;
+    c.drawPath(_bladesDark, stroke..color = const ui.Color(0xFF5E8F36).withValues(alpha: 0.75 * dim));
+    c.drawPath(_bladesLight, stroke..color = const ui.Color(0xFFD4E38A).withValues(alpha: 0.85 * dim));
+    for (final (o, id) in _props) {
+      final (key, h) = _kinds[id % _kinds.length];
+      if (!WorldSprites.has(key)) continue;
+      WorldSprites.draw(c, key, o, h * (0.8 + 0.5 * _h(id + 4)),
+          flip: id.isOdd, shadowW: 0.4);
     }
   }
 }
