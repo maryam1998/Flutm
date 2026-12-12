@@ -14,6 +14,10 @@ class GreenRoad {
     return v - v.floorToDouble();
   }
 
+  // مقیاسِ فعلیِ بوم (زوم). سیگمای محوکننده روی صفحه باید محدود بماند؛
+  // در زوم زیاد، بلورِ چند صد پیکسلی حافظه‌ی گرافیک را پر می‌کند و صفحه سیاه/هنگ می‌شود.
+  static double _zoom = 1.0;
+
   static Paint _line(Color col, double w, double a, [double blur = 0]) {
     final p = Paint()
       ..style = PaintingStyle.stroke
@@ -21,7 +25,10 @@ class GreenRoad {
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = w
       ..color = col.withValues(alpha: a.clamp(0.0, 1.0).toDouble());
-    if (blur > 0) p.maskFilter = MaskFilter.blur(BlurStyle.normal, blur);
+    if (blur > 0) {
+      final cap = 10.0 / _zoom; // حداکثر ~۱۰ پیکسل روی صفحه
+      p.maskFilter = MaskFilter.blur(BlurStyle.normal, math.min(blur, cap));
+    }
     return p;
   }
 
@@ -29,6 +36,13 @@ class GreenRoad {
   static void paint(Canvas c, Path path, double width, double p, int seed,
       {required bool dark, required bool detail}) {
     if (p <= 0) return;
+    try {
+      final m = c.getTransform();
+      final z = math.sqrt(m[0] * m[0] + m[1] * m[1]);
+      _zoom = z.isFinite && z > 0.01 ? z : 1.0;
+    } catch (_) {
+      _zoom = 1.0;
+    }
     WorldSprites.ensure();
     WorldSprites.dark = dark;
     // رنگِ‌آمیزیِ محوِ زمین (بدونِ لبه‌ی سخت)؛ کم‌رنگ تا در شب هاله‌ی روشن نسازد
