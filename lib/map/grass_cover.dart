@@ -35,7 +35,7 @@ class GrassCover {
 
   // ── منبعِ سبزی: فقط کنارِ جاده‌ها (نه سراسرِ بیابان) ──
   // هر نمونه = یک نقطه‌ی روی جاده + سطحِ پیشرفتِ همان هدف.
-  static final List<double> _sx = [], _sy = [], _sr = [], _sl = [];
+  static final List<double> _sx = [], _sy = [], _sr = [], _sl = [], _sc = [];
   static final Map<int, List<int>> _bucket = {};
   static const double _bs = 640; // اندازه‌ی خانه‌های جستجو (≥ دو برابرِ بیشینه‌ی شعاع)
   static int _roadSig = 0;
@@ -75,7 +75,7 @@ class GrassCover {
     });
   }
 
-  static void _addPolyline(List<ui.Offset> pts, double lv) {
+  static void _addPolyline(List<ui.Offset> pts, double lv, double corridor) {
     if (lv <= 0 || pts.length < 2) return;
     final r = 45.0 + 250.0 * lv;
     const gap = 34.0;
@@ -85,6 +85,7 @@ class GrassCover {
       _sy.add(y);
       _sr.add(r);
       _sl.add(lv);
+      _sc.add(corridor);
     }
 
     put(pts.first.dx, pts.first.dy);
@@ -140,11 +141,12 @@ class GrassCover {
       _sy.clear();
       _sr.clear();
       _sl.clear();
+      _sc.clear();
       for (final (pts, lv) in polys) {
-        _addPolyline(pts, lv);
+        _addPolyline(pts, lv, 28.0);
       }
       for (final (host, pts) in _branches) {
-        _addPolyline(pts, levels[host] ?? 0.0);
+        _addPolyline(pts, levels[host] ?? 0.0, 14.0);
       }
       _bucket.clear();
       for (var i = 0; i < _sx.length; i++) {
@@ -172,6 +174,25 @@ class GrassCover {
     final a = _hash(xi, yi), b = _hash(xi + 1, yi);
     final c = _hash(xi, yi + 1), d = _hash(xi + 1, yi + 1);
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+
+  /// فاصله‌ی نقطه تا لبه‌ی «جاده‌ی خاکی» (منفی = روی جاده). بوته و علفِ تصادفی
+  /// باید کنارِ جاده بنشینند، نه روی آن.
+  static double _roadClear(double x, double y) {
+    final bx = (x / _bs).floor(), by = (y / _bs).floor();
+    var best = 1e9;
+    for (var ox = -1; ox <= 1; ox++) {
+      for (var oy = -1; oy <= 1; oy++) {
+        final list = _bucket[_bk(bx + ox, by + oy)];
+        if (list == null) continue;
+        for (final i in list) {
+          final dx = x - _sx[i], dy = y - _sy[i];
+          final d = math.sqrt(dx * dx + dy * dy) - _sc[i];
+          if (d < best) best = d;
+        }
+      }
+    }
+    return best;
   }
 
   /// «حاشیه‌ی سبزی» در هر نقطه: > ۰ یعنی سبز. فقط نزدیکِ جاده‌ها مثبت می‌شود؛
@@ -275,6 +296,7 @@ class GrassCover {
         final o = ui.Offset((cx + _h(id)) * cell, (cy + _h(id + 1)) * cell);
         final v = _field(o.dx, o.dy);
         if (v < -0.04) continue; // تا لبه‌ی محوِ خاکِ سبزشونده هم علف می‌روید
+        if (_roadClear(o.dx, o.dy) < 0) continue; // نه روی جاده‌ی خاکی
         final path = _h(id + 2) < 0.6 ? _bladesDark : _bladesLight;
         final nb = v < 0.0 ? 1 : 3;
         for (var n = -nb; n <= nb; n++) {
@@ -291,7 +313,9 @@ class GrassCover {
           // یک همسایه‌ی کنارش (چمن کنارِ بوته)
           if (v > 0.02 && _h(id + 6) < 0.55) {
             final o2 = o + ui.Offset((_h(id + 7) - 0.5) * 34, (_h(id + 8) - 0.2) * 18);
-            _props.add((o2, id + 1 + (_h(id + 10) * 5).floor()));
+            if (_roadClear(o2.dx, o2.dy) >= 0) {
+              _props.add((o2, id + 1 + (_h(id + 10) * 5).floor()));
+            }
           }
         }
       }

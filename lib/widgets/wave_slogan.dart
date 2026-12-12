@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/grat_palette.dart';
 
@@ -27,10 +26,7 @@ class WaveSlogan extends StatelessWidget {
           Row(
             children: [
               // شاخه‌ی چپ: ساقه از پایین‌راست به بالاچپ
-              CustomPaint(
-                size: const Size(30, 34),
-                painter: _SprigPainter(pal.emerald700, mirror: false),
-              ),
+              Image.asset('assets/world/wave_leaf.png', height: 38),
               Expanded(
                 child: Text(
                   text,
@@ -45,9 +41,9 @@ class WaveSlogan extends StatelessWidget {
                 ),
               ),
               // شاخه‌ی راست: قرینه
-              CustomPaint(
-                size: const Size(30, 34),
-                painter: _SprigPainter(pal.emerald700, mirror: true),
+              Transform.flip(
+                flipX: true,
+                child: Image.asset('assets/world/wave_leaf.png', height: 38),
               ),
             ],
           ),
@@ -70,69 +66,6 @@ class WaveSlogan extends StatelessWidget {
       ),
     );
   }
-}
-
-/// شاخه‌ی برگ: ساقه‌ی مورب با پنج برگِ نوک‌تیز (یکی در نوک، بقیه یک‌درمیان دو طرف)
-class _SprigPainter extends CustomPainter {
-  _SprigPainter(this.color, {required this.mirror});
-  final Color color;
-  final bool mirror;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    if (mirror) {
-      canvas.translate(size.width, 0);
-      canvas.scale(-1, 1);
-    }
-    final sx = size.width / 100, sy = size.height / 100;
-    Offset p(double x, double y) => Offset(x * sx, y * sy);
-    final from = p(88, 96), to = p(30, 26);
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    canvas.drawLine(
-        from,
-        to,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..isAntiAlias = true);
-
-    void leaf(Offset base, double deg, double len, double wid) {
-      final a = deg * math.pi / 180;
-      final dir = Offset(math.cos(a), math.sin(a));
-      final nrm = Offset(-dir.dy, dir.dx);
-      final tip = base + dir * len;
-      final mid = base + dir * (len * 0.5);
-      final path = Path()
-        ..moveTo(base.dx, base.dy)
-        ..quadraticBezierTo(mid.dx + nrm.dx * wid, mid.dy + nrm.dy * wid,
-            tip.dx, tip.dy)
-        ..quadraticBezierTo(mid.dx - nrm.dx * wid, mid.dy - nrm.dy * wid,
-            base.dx, base.dy)
-        ..close();
-      canvas.drawPath(path, fill);
-    }
-
-    Offset at(double t) => Offset.lerp(from, to, t)!;
-    final k = (sx + sy) / 2;
-    leaf(to, -128, 27 * k, 6.2 * k); // برگِ نوک
-    leaf(at(0.20), -88, 24 * k, 5.8 * k); // راست (رو به بالا)
-    leaf(at(0.30), 180, 25 * k, 5.8 * k); // چپ
-    leaf(at(0.50), -85, 25 * k, 5.8 * k);
-    leaf(at(0.62), 180, 25 * k, 5.8 * k);
-    leaf(at(0.80), -82, 24 * k, 5.8 * k);
-    leaf(at(0.90), 176, 22 * k, 5.4 * k);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _SprigPainter o) =>
-      o.color != color || o.mirror != mirror;
 }
 
 /// نیلوفرِ طلاییِ توخالی: یک گلبرگِ میانی، دو گلبرگِ کناری و دو گلبرگِ پهنِ پایین
