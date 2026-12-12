@@ -12,7 +12,6 @@ import '../models/constants.dart';
 import '../models/jalali.dart' show faDateLong;
 import '../models/map_models.dart';
 import '../state/map_store.dart';
-import '../widgets/goal_path_card.dart';
 import '../widgets/icon_photo_editor.dart';
 import '../widgets/label_font_picker.dart';
 import '../widgets/node_video_field.dart';
@@ -1301,19 +1300,6 @@ class _EditSheetState extends State<EditSheet> {
             accent: _kGold,
           ),
         ],
-      ),
-      // رنگ هدف + نوع خط + ضخامت، با پیش‌نمایش زنده‌ی مسیر
-      GoalPathCard(
-        color: g.color,
-        width: g.trunkWidth,
-        styleKey: g.trunkStyle,
-        onColor: (hex) => _edit(() => g.color = hex),
-        onWidth: (w) => _edit(() => g.trunkWidth = w),
-        onStyle: (v) => _edit(() => g.trunkStyle = v),
-        onReset: () => _edit(() {
-          g.trunkWidth = 0;
-          g.trunkStyle = '';
-        }),
       ),
       ..._branchesSection(g),
       _card(
