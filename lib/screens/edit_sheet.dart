@@ -14,6 +14,7 @@ import '../models/map_models.dart';
 import '../state/map_store.dart';
 import '../widgets/icon_photo_editor.dart';
 import '../widgets/label_font_picker.dart';
+import '../widgets/goal_path_card.dart';
 import '../widgets/node_video_field.dart';
 import '../widgets/node_voice_field.dart';
 import '../widgets/panel_kit.dart';
