@@ -213,8 +213,9 @@ class GrassCover {
   static ui.Path _bladesDark = ui.Path(), _bladesLight = ui.Path();
 
   // لبه‌ی محوِ زرد‌سبز ← هسته‌ی سبزِ ملایم (رنگ‌های کم‌اشباع، مثلِ بوته‌زارِ بیابان)
-  static const List<double> _levels = [-0.06, 0.0, 0.07, 0.15];
+  static const List<double> _levels = [-0.14, -0.06, 0.0, 0.07, 0.15];
   static const List<ui.Color> _colors = [
+    ui.Color(0x30D2CC86), // رنگ‌گرفتنِ خاک (خیلی کم‌رنگ)
     ui.Color(0x58D6CF8A),
     ui.Color(0x9ABFC972),
     ui.Color(0x9CA7B95E),
@@ -260,29 +261,41 @@ class GrassCover {
     _bladesDark = ui.Path();
     _bladesLight = ui.Path();
     _props.clear();
-    final cell = math.max(64.0, step * 1.8);
+    final cell = math.max(46.0, step * 2.2);
     for (var cx = (area.left / cell).floor(); cx * cell < area.right; cx++) {
       for (var cy = (area.top / cell).floor(); cy * cell < area.bottom; cy++) {
         final id = (cx * 9173 + cy * 6007) % 100003;
         final o = ui.Offset((cx + _h(id)) * cell, (cy + _h(id + 1)) * cell);
         final v = _field(o.dx, o.dy);
-        if (v < 0.02) continue;
+        if (v < -0.05) continue; // تا لبه‌ی محوِ خاکِ سبزشونده هم علف می‌روید
         final path = _h(id + 2) < 0.6 ? _bladesDark : _bladesLight;
-        for (var n = -2; n <= 2; n++) {
+        final nb = v < 0.0 ? 1 : 3;
+        for (var n = -nb; n <= nb; n++) {
           final base = o + ui.Offset(n * 4.0, _h(id + n + 9) * 5);
           path.moveTo(base.dx, base.dy);
           path.quadraticBezierTo(base.dx + n * 1.5, base.dy - 7,
               base.dx + n * 3.5, base.dy - 9 - 7 * _h(id + n + 5));
         }
-        if (v > 0.07 && _h(id + 3) < 0.10) _props.add((o, id));
+        // چمن و بوته‌ی تصادفی کنارِ هم؛ هرچه از لبه به هسته برویم بیشتر و درشت‌تر
+        final k = ((v + 0.05) / 0.25).clamp(0.0, 1.0);
+        final r = _h(id + 3);
+        if (r < 0.10 + 0.50 * k) {
+          _props.add((o, id));
+          // یک همسایه‌ی کنارش (چمن کنارِ بوته)
+          if (v > 0.02 && _h(id + 6) < 0.55) {
+            final o2 = o + ui.Offset((_h(id + 7) - 0.5) * 34, (_h(id + 8) - 0.2) * 18);
+            _props.add((o2, id + 1 + (_h(id + 10) * 5).floor()));
+          }
+        }
       }
     }
     _props.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
   }
 
   static const List<(String, double)> _kinds = [
-    ('bush_round', 44), ('leaf_bush', 34), ('grass_clump_a', 30),
-    ('grass_clump_b', 34), ('flowers', 22), ('flower_daisy', 22),
+    ('grass_clump_a', 30), ('bush_round', 44), ('grass_clump_b', 34),
+    ('leaf_bush', 34), ('flowers', 22), ('grass_clump_a', 26),
+    ('flower_daisy', 22), ('grass_clump_b', 28),
   ];
 
   /// داخلِ لایه‌ی زمین (زیرِ جاده، درخت و برکه) کشیده می‌شود
@@ -314,7 +327,9 @@ class GrassCover {
       ..strokeWidth = 2.2;
     c.drawPath(_bladesDark, stroke..color = const ui.Color(0xFF5E8F36).withValues(alpha: 0.75 * dim));
     c.drawPath(_bladesLight, stroke..color = const ui.Color(0xFFD4E38A).withValues(alpha: 0.85 * dim));
+    final cullR = view.inflate(80);
     for (final (o, id) in _props) {
+      if (!cullR.contains(o)) continue;
       final (key, h) = _kinds[id % _kinds.length];
       if (!WorldSprites.has(key)) continue;
       WorldSprites.draw(c, key, o, h * (0.8 + 0.5 * _h(id + 4)),
