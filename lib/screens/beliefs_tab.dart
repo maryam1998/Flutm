@@ -20,6 +20,7 @@ import '../widgets/neural_pathway.dart';
 import '../widgets/nothing_scene.dart';
 import '../widgets/quantum_connect.dart';
 import '../widgets/ras_mission.dart';
+import '../widgets/wave_slogan.dart';
 import '../services/quiet_snack.dart';
 
 const Color _kEmerald = Color(0xFF178A7C);
@@ -116,6 +117,9 @@ class _BeliefsTabState extends State<BeliefsTab> {
             // ═══ آماده‌سازی: موسیقی + تایمر ═══
             _prepCard(),
             const SizedBox(height: 18),
+
+            // شعارِ موج جدید: قبل از متن خواسته و تقویم
+            const WaveSlogan(padding: EdgeInsets.fromLTRB(2, 0, 2, 14)),
 
             // ═══ متن خواسته و تقویم + تصاویر ═══
             _mainSteps(store),

@@ -22,6 +22,7 @@ import '../widgets/grat_media.dart';
 import '../widgets/gratitude_slideshow.dart';
 import '../widgets/grat_period_calendar.dart';
 import '../widgets/neural_pathway.dart';
+import '../widgets/wave_slogan.dart';
 import '../widgets/inline_voice_button.dart';
 import '../services/image_service.dart';
 import '../services/media_blob.dart';
@@ -80,6 +81,8 @@ class _GratitudeTabState extends State<GratitudeTab> {
             _CounterCard(store: store, pal: pal),
             const SizedBox(height: 8),
             _ThemeBanner(info: info, pal: pal, pastCount: store.pastPeriods.length),
+            // شعارِ موج جدید: زیرِ بنر سبز و قبل از فرمِ ثبت
+            const WaveSlogan(),
             // .quick-add margin:4px 18px 16px
             const SizedBox(height: 4),
             _Composer(

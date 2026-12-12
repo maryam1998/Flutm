@@ -11,6 +11,7 @@ import '../widgets/abundance_card.dart';
 import '../widgets/abundance_settings_sheet.dart';
 import '../widgets/card_edit_sheet.dart';
 import '../widgets/web_theme_banner.dart';
+import '../widgets/wave_slogan.dart';
 import 'gratitude_tab.dart'
     show
         GratitudePeriodCalendar,
@@ -42,6 +43,8 @@ class HomeTab extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 40),
           children: [
             _greeting(context, pal),
+            // شعارِ موج جدید: قبل از اولین کادرِ محتوایی
+            const WaveSlogan(),
             // .bank-card  margin:14px 18px 6px
             Padding(
               padding: const EdgeInsets.fromLTRB(_px, 14, _px, 6),

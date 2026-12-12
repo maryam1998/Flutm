@@ -22,6 +22,7 @@ import '../widgets/media_slideshow.dart';
 import '../widgets/purchase_celebration.dart';
 import '../widgets/receipt_sheet.dart';
 import '../widgets/shop_history_sheet.dart';
+import '../widgets/wave_slogan.dart';
 import '../services/quiet_snack.dart';
 
 const _kCream = Color(0xFFF7F6F1);
@@ -211,7 +212,9 @@ class _StoreTabState extends State<StoreTab> {
           children: [
             // بنر موجودی
             _balanceBanner(store),
-            const SizedBox(height: 16),
+            // شعارِ موج جدید: زیرِ موجودی و قبلِ کادرِ خرید
+            const WaveSlogan(padding: EdgeInsets.fromLTRB(2, 18, 2, 4)),
+            const SizedBox(height: 12),
 
             // فرم افزودن
             _addForm(),
