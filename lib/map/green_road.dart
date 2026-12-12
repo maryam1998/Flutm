@@ -31,16 +31,52 @@ class GreenRoad {
     if (p <= 0) return;
     WorldSprites.ensure();
     WorldSprites.dark = dark;
-    // رنگِ‌آمیزیِ محوِ زمین (بدونِ لبه‌ی سخت)
-    final k = dark ? 0.9 : 1.0;
+    // رنگِ‌آمیزیِ محوِ زمین (بدونِ لبه‌ی سخت)؛ کم‌رنگ تا در شب هاله‌ی روشن نسازد
+    final k = dark ? 0.55 : 1.0;
     c.drawPath(
         path,
-        _line(const Color(0xFFA8D59A), width * (1.5 + 0.7 * p),
-            (0.18 + 0.20 * p) * k, math.max(2.0, width * 0.45)));
-    c.drawPath(
-        path,
-        _line(const Color(0xFF58A869), width * (0.8 + 0.3 * p), 0.22 * p * k,
-            math.max(1.5, width * 0.3)));
+        _line(const Color(0xFFA8D59A), width * (1.25 + 0.35 * p),
+            (0.07 + 0.11 * p) * k, math.max(3.0, width * 0.6)));
+
+    // ── سبز شدنِ خودِ جاده: لکه‌های چمن داخلِ مسیرِ خاکی که با پیشرفت زیادتر،
+    // درشت‌تر و به‌هم‌پیوسته‌تر می‌شوند (از وسطِ جاده شروع می‌شود) ──
+    final step = detail ? 9.0 : 22.0;
+    final cover = math.pow(p, 0.8).toDouble(); // سهمِ جاده که سبز می‌شود
+    final blobs = [Path(), Path(), Path()]; // سه ضخامتِ مختلف
+    var idx = seed & 0xFFFF;
+    for (final m in path.computeMetrics()) {
+      for (var d = step * 0.5; d < m.length; d += step) {
+        idx++;
+        // احتمالِ لکه: از ۰ شروع می‌شود و با p بالا می‌رود؛ در طولِ جاده تکه‌تکه
+        final patchy = 0.55 + 0.45 * _h(idx ~/ 7 + 11);
+        if (_h(idx * 3 + 1) > cover * patchy * 1.15) continue;
+        final tg = m.getTangentForOffset(d);
+        if (tg == null) continue;
+        final v = tg.vector;
+        final n = Offset(-v.dy, v.dx);
+        final off = (_h(idx + 5) - 0.5) * width * (0.25 + 0.45 * cover);
+        final len = step * (0.7 + 0.9 * _h(idx + 8));
+        final a0 = tg.position + n * off - v * (len / 2);
+        final a1 = tg.position + n * off + v * (len / 2);
+        final g = blobs[(_h(idx + 13) * 3).floor().clamp(0, 2).toInt()];
+        g
+          ..moveTo(a0.dx, a0.dy)
+          ..lineTo(a1.dx, a1.dy);
+      }
+    }
+    final bw = width * (0.16 + 0.12 * cover);
+    final kk = dark ? 0.62 : 1.0;
+    final soft = detail ? math.max(0.8, width * 0.07) : 0.0;
+    final tones = [
+      const Color(0xFF5E8F3A),
+      const Color(0xFF7FA84A),
+      const Color(0xFFA6C766),
+    ];
+    for (var i = 0; i < 3; i++) {
+      c.drawPath(
+          blobs[i],
+          _line(tones[i], bw * (1.25 - 0.3 * i), (0.50 + 0.18 * cover) * kk, soft));
+    }
     if (!detail) return;
 
     const flowers = ['flower_daisy', 'flower_poppy', 'flower_violet'];

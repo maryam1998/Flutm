@@ -327,10 +327,12 @@ class _GoalsSheetState extends State<GoalsSheet> {
         s.goals.isEmpty ? 0 : s.rings.where((r) => ringIsOrphan(s, r)).length;
     final countText = pool.isEmpty ? '' : '${toFa(pool.length)} مورد';
 
+    // نوارِ ناوبریِ سیستم (۳ دکمه/ژست) روی پایینِ برگه می‌افتد؛ دکمه‌ها باید بالاترِ آن باشند
+    final sysBottom = MediaQuery.of(context).viewPadding.bottom;
     return Stack(children: [
       Positioned.fill(child: ListView(
       controller: widget.controller,
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 96),
+      padding: EdgeInsets.fromLTRB(14, 0, 14, 96 + sysBottom),
       children: [
         // هدر
         Row(
@@ -465,7 +467,7 @@ class _GoalsSheetState extends State<GoalsSheet> {
       // دکمه‌ی ضربدر: بالای «هدف جدید»؛ فهرست اهداف را می‌بندد
       Positioned(
         right: 16,
-        bottom: 86,
+        bottom: 86 + sysBottom,
         child: FloatingActionButton.small(
           heroTag: 'goals_close_fab',
           tooltip: 'بستن',
@@ -479,7 +481,7 @@ class _GoalsSheetState extends State<GoalsSheet> {
       // دکمه‌ی «هدف جدید»: پایین-راست؛ بعد از ساخت مستقیم کادر ویرایش باز می‌شود
       Positioned(
         right: 16,
-        bottom: 18,
+        bottom: 18 + sysBottom,
         child: FloatingActionButton.extended(
           heroTag: 'goals_add_fab',
           backgroundColor: _kGold,

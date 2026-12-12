@@ -212,14 +212,21 @@ class GrassCover {
   static final List<(ui.Offset, int)> _props = [];
   static ui.Path _bladesDark = ui.Path(), _bladesLight = ui.Path();
 
-  // لبه‌ی محوِ زرد‌سبز ← هسته‌ی سبزِ ملایم (رنگ‌های کم‌اشباع، مثلِ بوته‌زارِ بیابان)
-  static const List<double> _levels = [-0.14, -0.06, 0.0, 0.07, 0.15];
+  // لایه‌های بسیار نازکِ هم‌پوشان: از لبه‌ی کاملاً محو تا هسته‌ی سبز.
+  // روی هم که می‌افتند لبه‌ی لکه‌ها نرم و طبیعی می‌شود (بدونِ لبه‌ی سخت).
+  static const List<double> _levels = [
+    -0.26, -0.21, -0.16, -0.11, -0.06, -0.02, 0.03, 0.08, 0.14
+  ];
   static const List<ui.Color> _colors = [
-    ui.Color(0x30D2CC86), // رنگ‌گرفتنِ خاک (خیلی کم‌رنگ)
-    ui.Color(0x58D6CF8A),
-    ui.Color(0x9ABFC972),
-    ui.Color(0x9CA7B95E),
-    ui.Color(0x9288A354),
+    ui.Color(0x14D6D08C),
+    ui.Color(0x16D2CD88),
+    ui.Color(0x18CCCB82),
+    ui.Color(0x1ABFC878),
+    ui.Color(0x20B4C46E),
+    ui.Color(0x24A9BC66),
+    ui.Color(0x2A9DB45E),
+    ui.Color(0x30929F54),
+    ui.Color(0x3A86A04E),
   ];
 
   static void _build(ui.Rect area, double step) {
@@ -267,7 +274,7 @@ class GrassCover {
         final id = (cx * 9173 + cy * 6007) % 100003;
         final o = ui.Offset((cx + _h(id)) * cell, (cy + _h(id + 1)) * cell);
         final v = _field(o.dx, o.dy);
-        if (v < -0.05) continue; // تا لبه‌ی محوِ خاکِ سبزشونده هم علف می‌روید
+        if (v < -0.04) continue; // تا لبه‌ی محوِ خاکِ سبزشونده هم علف می‌روید
         final path = _h(id + 2) < 0.6 ? _bladesDark : _bladesLight;
         final nb = v < 0.0 ? 1 : 3;
         for (var n = -nb; n <= nb; n++) {
@@ -313,7 +320,7 @@ class GrassCover {
       _key = key;
       _build(area, step);
     }
-    final dim = dark ? 0.55 : 1.0;
+    final dim = dark ? 0.42 : 1.0;
     for (var l = 0; l < _layers.length; l++) {
       c.drawPath(
           _layers[l],
