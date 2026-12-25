@@ -49,6 +49,46 @@ const Map<String, (String, String)> _promptScenes = {
   ),
 };
 
+Future<Map<String, dynamic>> _readImages() async {
+  final s = await AppPrefs.getInstance();
+  try {
+    return jsonDecode(s.getString(_imagesKey) ?? '{}') as Map<String, dynamic>;
+  } catch (_) {
+    return <String, dynamic>{};
+  }
+}
+
+/// عکس‌های یک هدف: «کلیدِ سطر|act یا no» ← مقدارِ قاب
+Future<Map<String, String>> loadMirrorImages(String goal) async {
+  final g = (await _readImages())[goal];
+  return {
+    if (g is Map)
+      for (final e in g.entries) '${e.key}': '${e.value}',
+  };
+}
+
+/// تصویرِ داخلِ قاب؛ null یعنی قاب خالی است
+Widget? mirrorPicture(String? value, Uint8List? bytes) {
+  if (value == null) return null;
+  if (value.startsWith(_scene)) {
+    final id = value.substring(_scene.length);
+    for (final s in kVisualScenes) {
+      if (s.id == id) return SvgPicture.string(s.svg, fit: BoxFit.cover);
+    }
+    return null;
+  }
+  if (bytes == null) return null;
+  return Image.memory(bytes,
+      fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 900);
+}
+
+/// تصویرِ پیش‌فرض وقتی کاربر هنوز برای این بُعد عکسی نگذاشته
+String mirrorDefaultScene(String dim, bool act) {
+  final side = kVisualScenes.where((s) => s.act == act);
+  final match = side.where((s) => s.dim == dim);
+  return '$_scene${(match.isEmpty ? side.first : match.first).id}';
+}
+
 class VisualRows extends StatefulWidget {
   const VisualRows({
     super.key,
@@ -77,6 +117,8 @@ class VisualRows extends StatefulWidget {
 class _VisualRowsState extends State<VisualRows> {
   Map<String, String> _images = {};
   final _bytes = <String, Uint8List?>{};
+  bool _curtain = false; // false = کنار هم، true = پرده
+  final _split = <int, double>{}; // جای پرده‌ی هر کارت (سهمِ تصویرِ رکود)
 
   @override
   void initState() {
@@ -84,22 +126,8 @@ class _VisualRowsState extends State<VisualRows> {
     _load();
   }
 
-  Future<Map<String, dynamic>> _readAll() async {
-    final s = await AppPrefs.getInstance();
-    try {
-      return jsonDecode(s.getString(_imagesKey) ?? '{}')
-          as Map<String, dynamic>;
-    } catch (_) {
-      return <String, dynamic>{};
-    }
-  }
-
   Future<void> _load() async {
-    final g = (await _readAll())[widget.goal];
-    final images = <String, String>{
-      if (g is Map)
-        for (final e in g.entries) '${e.key}': '${e.value}',
-    };
+    final images = await loadMirrorImages(widget.goal);
     for (final v in images.values) {
       if (MediaBlob.isRef(v)) _bytes[v] = await MediaBlob.readBytes(v);
     }
@@ -108,7 +136,7 @@ class _VisualRowsState extends State<VisualRows> {
 
   /// value = null یعنی حذف
   Future<void> _set(String slot, String? value) async {
-    final all = await _readAll();
+    final all = await _readImages();
     final g = <String, dynamic>{
       if (all[widget.goal] is Map) ...all[widget.goal] as Map,
     };
@@ -295,125 +323,250 @@ class _VisualRowsState extends State<VisualRows> {
     if (upload == true && mounted) await _pick(slot, ImageSource.gallery);
   }
 
-  Widget _halves(Widget act, Widget no) => IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: act),
-            Container(width: 1, color: widget.line),
-            Expanded(child: no),
-          ],
-        ),
-      );
+  String _slot(int i, bool act) => '${widget.rowKeys[i]}|${act ? 'act' : 'no'}';
 
-  /// تصویرِ داخلِ قاب؛ null یعنی قاب خالی است
-  Widget? _picture(String? value) {
-    if (value == null) return null;
-    if (value.startsWith(_scene)) {
-      final id = value.substring(_scene.length);
-      for (final s in kVisualScenes) {
-        if (s.id == id) return SvgPicture.string(s.svg, fit: BoxFit.cover);
-      }
-      return null;
-    }
-    final b = _bytes[value];
-    if (b == null) return null;
-    return Image.memory(b,
-        fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 700);
-  }
+  static const _move = Color(0xFF178A7C);
+  static const _stay = Color(0xFF8C5A43);
 
-  Widget _cell(WebPalette pal, int i, bool act) {
-    final slot = '${widget.rowKeys[i]}|${act ? 'act' : 'no'}';
-    final picture = _picture(_images[slot]);
-    final color = act ? const Color(0xFF178A7C) : const Color(0xFF8C5A43);
-    final radius = BorderRadius.circular(12);
-    return Ink(
+  /// یک طرف: عکس یا قابِ خالی با +
+  Widget _side(int i, bool act, {Alignment plus = Alignment.center}) {
+    final value = _images[_slot(i, act)];
+    final picture = mirrorPicture(value, _bytes[value]);
+    if (picture != null) return SizedBox.expand(child: picture);
+    final color = act ? _move : _stay;
+    return ColoredBox(
       color: act ? widget.actTint : widget.noTint,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 2, 8, 10),
-        child: Column(
-          children: [
-            AspectRatio(
-              aspectRatio: 4 / 3,
-              child: InkWell(
-                borderRadius: radius,
-                onTap: () => _menu(i, act, slot),
-                child: picture != null
-                    ? ClipRRect(
-                        borderRadius: radius,
-                        child: SizedBox.expand(child: picture))
-                    : CustomPaint(
-                        painter: _Dashed(color.withValues(alpha: 0.6)),
-                        child: Center(
-                            child: Icon(Icons.add, size: 30, color: color)),
-                      ),
-              ),
-            ),
-            if (widget.showText)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(act ? widget.act[i] : widget.no[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 12, height: 1.6, color: pal.textMain)),
-              ),
-          ],
-        ),
+      child: CustomPaint(
+        painter: _Dashed(color.withValues(alpha: 0.6)),
+        child: Align(
+            alignment: plus, child: Icon(Icons.add, size: 30, color: color)),
       ),
     );
   }
 
-  Widget _label(WebPalette pal, int i) {
-    final (emoji, name) = _labels[widget.dims[i]] ?? ('😟', 'ترس');
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Positioned.fill(
-          child: _halves(
-              Ink(color: widget.actTint), Ink(color: widget.noTint)),
+  Widget _badge(String text, Color color) => IgnorePointer(
+        child: Container(
+          margin: const EdgeInsets.all(6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(10)),
+          child: Text(text,
+              textDirection: TextDirection.rtl,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800)),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Material(
-            color: pal.paper,
-            shape: StadiumBorder(side: BorderSide(color: widget.line)),
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: () => widget.onEditRow(i),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                child: Text('$emoji $name',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: pal.textMain)),
-              ),
+      );
+
+  Widget _round(WebPalette pal, Widget child) => Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: pal.paper,
+          shape: BoxShape.circle,
+          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
+        ),
+        child: child,
+      );
+
+  /// دو عکسِ چسبیده به هم با خطِ وسط و VS (راست = اقدام، چپ = رکود)
+  Widget _versus(WebPalette pal, int i) {
+    Widget tap(bool act) => Expanded(
+          child: AspectRatio(
+            aspectRatio: 4 / 3,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _menu(i, act, _slot(i, act)),
+              child: Stack(fit: StackFit.expand, children: [
+                _side(i, act),
+                Align(
+                  alignment:
+                      act ? Alignment.bottomRight : Alignment.bottomLeft,
+                  child: _badge(act ? 'اقدام' : 'رکود', act ? _move : _stay),
+                ),
+              ]),
             ),
           ),
-        ),
-      ],
+        );
+    return Stack(alignment: Alignment.center, children: [
+      Row(
+        textDirection: TextDirection.ltr,
+        children: [
+          tap(false),
+          const SizedBox(width: 2),
+          tap(true),
+        ],
+      ),
+      IgnorePointer(
+        child: _round(
+            pal,
+            Text('VS',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: pal.textMain))),
+      ),
+    ]);
+  }
+
+  /// پرده: دستگیره به چپ کشیده شود، آینده‌ی خوب بیشتر دیده می‌شود
+  Widget _curtainView(WebPalette pal, int i) {
+    return AspectRatio(
+      aspectRatio: 4 / 3,
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth;
+        final p = _split[i] ?? 0.5;
+        void move(Offset at) =>
+            setState(() => _split[i] = (at.dx / w).clamp(0.0, 1.0).toDouble());
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => move(d.localPosition),
+          onHorizontalDragUpdate: (d) => move(d.localPosition),
+          child: Stack(fit: StackFit.expand, children: [
+            _side(i, true, plus: const Alignment(0.5, 0)),
+            ClipRect(
+              clipper: _LeftPart(p),
+              child: _side(i, false, plus: const Alignment(-0.5, 0)),
+            ),
+            Align(
+              alignment: Alignment.bottomRight,
+              child: _badge('مسیر اقدام', _move),
+            ),
+            if (p > 0.3)
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: _badge('مسیر رکود', _stay),
+              ),
+            Positioned(
+              left: w * p - 1.5,
+              top: 0,
+              bottom: 0,
+              width: 3,
+              child: const ColoredBox(color: Colors.white),
+            ),
+            Positioned(
+              left: (w * p - 17).clamp(0.0, w - 34).toDouble(),
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _round(
+                    pal, Icon(Icons.code, size: 20, color: pal.textMain)),
+              ),
+            ),
+          ]),
+        );
+      }),
+    );
+  }
+
+  /// هر سطر یک کارتِ مستقل
+  Widget _rowCard(WebPalette pal, int i) {
+    final (emoji, _) = _labels[widget.dims[i]] ?? ('😟', 'ترس');
+    Widget text(bool act) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(act ? widget.act[i] : widget.no[i],
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                    fontSize: 12, height: 1.6, color: pal.textMain)),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: pal.paper,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: widget.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.onEditRow(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              child: Text('$emoji ${widget.dims[i]}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: pal.textMain)),
+            ),
+          ),
+          _curtain ? _curtainView(pal, i) : _versus(pal, i),
+          if (_curtain)
+            Row(
+              textDirection: TextDirection.ltr,
+              children: [
+                for (final act in const [false, true])
+                  Expanded(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                          foregroundColor: act ? _move : _stay),
+                      onPressed: () => _menu(i, act, _slot(i, act)),
+                      icon: const Icon(Icons.add_photo_alternate_outlined,
+                          size: 18),
+                      label: Text(act ? 'عکسِ اقدام' : 'عکسِ رکود'),
+                    ),
+                  ),
+              ],
+            ),
+          if (widget.showText)
+            Row(
+              textDirection: TextDirection.ltr,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [text(false), text(true)],
+            ),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final pal = WebPalette.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < widget.dims.length; i++)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _label(pal, i),
-              _halves(_cell(pal, i, true), _cell(pal, i, false)),
-              Divider(height: 1, thickness: 1, color: widget.line),
-            ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Center(
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('کنار هم')),
+                  ButtonSegment(value: true, label: Text('پرده')),
+                ],
+                selected: {_curtain},
+                onSelectionChanged: (s) => setState(() => _curtain = s.first),
+              ),
+            ),
           ),
-      ],
+          for (var i = 0; i < widget.dims.length; i++) _rowCard(pal, i),
+        ],
+      ),
     );
   }
+}
+
+/// بخشِ چپِ تصویر (برای پرده)
+class _LeftPart extends CustomClipper<Rect> {
+  const _LeftPart(this.fraction);
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_LeftPart old) => old.fraction != fraction;
 }
 
 /// حاشیه‌ی خط‌چینِ قابِ خالی

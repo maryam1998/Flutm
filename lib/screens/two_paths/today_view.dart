@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
 import 'comparison_table.dart';
+import 'decision_flash.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
 
@@ -24,6 +25,7 @@ class _TodayViewState extends State<TodayView> {
   Sides? _sides;
   int _idea = 0; // «پیشنهادِ دیگر»
   Timer? _tick;
+  bool _flashing = false; // جلوی دو بار باز شدنِ فلش
 
   int get _target => widget.profile.minutes * 60;
   int get _elapsed => _start == null
@@ -87,6 +89,27 @@ class _TodayViewState extends State<TodayView> {
     });
     _run();
     await TwoPathsLog.setTimer(now);
+  }
+
+  /// «فلشِ تصمیم»: ۵ ثانیه رکود، ۵ ثانیه اقدام، بعد شروعِ تایمر
+  Future<void> _flashThenStart(String task) async {
+    if (_flashing || _start != null) return;
+    _flashing = true;
+    try {
+      final goals = widget.profile.goals;
+      final goal = goals[DateTime.now().day % goals.length];
+      final sides = await loadSides(widget.profile, goal);
+      if (!mounted) return;
+      final go = await showDecisionFlash(context,
+          goal: goal,
+          sides: sides,
+          rowKeys: mirrorRowKeys(widget.profile, goal, sides),
+          row: DateTime.now().day % sides.dims.length,
+          task: task);
+      if (go && mounted && _start == null) await _startTimer(task);
+    } finally {
+      _flashing = false;
+    }
   }
 
   Future<void> _stopTimer() async {
@@ -270,7 +293,7 @@ class _TodayViewState extends State<TodayView> {
           )
         else
           FilledButton.icon(
-            onPressed: _start == null ? () => _startTimer(task) : null,
+            onPressed: _start == null ? () => _flashThenStart(task) : null,
             icon: const Icon(Icons.rocket_launch_outlined, size: 18),
             label: Text('شروع $task'),
           ),

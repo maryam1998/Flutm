@@ -90,6 +90,16 @@ Sides _defaults(TwoPathsProfile p, String goal) {
   return (dims: dims, act: act, no: no);
 }
 
+/// کلیدِ ثابتِ هر سطر برای عکس‌ها.
+/// ترس‌های دست‌نویس عنوانِ یکسان دارند؛ با متنِ خودِ ترس جدا می‌شوند.
+List<String> mirrorRowKeys(TwoPathsProfile p, String goal, Sides sides) {
+  final def = _defaults(p, goal);
+  return [
+    for (var i = 0; i < sides.dims.length; i++)
+      _dims.contains(sides.dims[i]) ? sides.dims[i] : 'fear:${def.no[i]}',
+  ];
+}
+
 Future<Map<String, dynamic>> _stored([String key = _key]) async {
   final s = await AppPrefs.getInstance();
   try {
@@ -431,7 +441,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
       children: [
         _twoCells(head('🌱 اگر اقدام کنم', _move),
             head('⚠️ اگر اقدام نکنم', _stay), line),
-        versus(),
+        if (!_visual) versus(),
         if (_visual) _visualRows(goal, sides, actTint, noTint, line),
         for (var i = 0; !_visual && i < sides.dims.length; i++)
           InkWell(
@@ -451,18 +461,11 @@ class _ComparisonTableState extends State<ComparisonTable> {
 
   Widget _visualRows(
       String goal, Sides sides, Color actTint, Color noTint, Color line) {
-    final def = _defaults(widget.profile, goal);
     return VisualRows(
       key: ValueKey('visual-$goal'),
       goal: goal,
       dims: sides.dims,
-      // ترس‌های دست‌نویس عنوانِ یکسان دارند؛ با متنِ خودِ ترس جدا می‌شوند
-      rowKeys: [
-        for (var i = 0; i < sides.dims.length; i++)
-          _dims.contains(sides.dims[i])
-              ? sides.dims[i]
-              : 'fear:${def.no[i]}',
-      ],
+      rowKeys: mirrorRowKeys(widget.profile, goal, sides),
       act: sides.act,
       no: sides.no,
       showText: _showText,
