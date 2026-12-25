@@ -170,18 +170,15 @@ class ComparisonTable extends StatefulWidget {
 }
 
 class _ComparisonTableState extends State<ComparisonTable> {
-  Sides? _sides;
-  String? _picked; // هدفی که جدولش نمایش داده می‌شود
+  Map<String, Sides>? _all; // جدولِ هر هدف
+  String? _openGoal; // فقط یک کرکره باز است تا تمرکز بماند
   Map<String, dynamic> _log = {};
   final _open = <String>{}; // تقویم‌های باز
-
-  String get _goal => widget.profile.goals.contains(_picked)
-      ? _picked!
-      : widget.profile.goal;
 
   @override
   void initState() {
     super.initState();
+    _openGoal = widget.profile.goal;
     _load();
   }
 
@@ -192,12 +189,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
   }
 
   Future<void> _load() async {
-    final goal = _goal;
-    final sides = await loadSides(widget.profile, goal);
+    final profile = widget.profile;
+    final all = <String, Sides>{
+      for (final g in profile.goals) g: await loadSides(profile, g),
+    };
     final log = await TwoPathsLog.load();
-    if (!mounted || goal != _goal) return;
+    if (!mounted || profile != widget.profile) return;
     setState(() {
-      _sides = sides;
+      _all = all;
       _log = log;
     });
   }
@@ -211,9 +210,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await PeersService.syncQuietly();
   }
 
-  Future<void> _editRow(int i) async {
-    final goal = _goal;
-    final sides = _sides!;
+  Future<void> _editRow(String goal, int i) async {
+    final sides = _all![goal]!;
     var act = sides.act[i];
     var no = sides.no[i];
     Widget field(String label, String value, void Function(String) onChanged) =>
@@ -276,30 +274,49 @@ class _ComparisonTableState extends State<ComparisonTable> {
     ));
   }
 
-  Future<void> _addTask() async {
+  Future<String?> _askText(String title, int maxLength) {
     var text = '';
-    final v = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('کارِ تازه'),
+        title: Text(title),
         content: TextField(
           autofocus: true,
-          maxLength: 40,
+          maxLength: maxLength,
           onChanged: (x) => text = x,
-          onSubmitted: (x) => Navigator.pop(ctx, x),
+          onSubmitted: (x) => Navigator.pop(ctx, x.trim()),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, text),
+              onPressed: () => Navigator.pop(ctx, text.trim()),
               child: const Text('افزودن')),
         ],
       ),
     );
-    final t = v?.trim() ?? '';
-    if (t.isEmpty || widget.profile.needed.contains(t)) return;
+  }
+
+  Future<void> _addTask() async {
+    final t = await _askText('کارِ تازه', 40) ?? '';
+    if (!mounted || t.isEmpty || widget.profile.needed.contains(t)) return;
     await _setTasks([...widget.profile.needed, t]);
+  }
+
+  Future<void> _addGoal() async {
+    final g = await _askText('هدفِ تازه', 80) ?? '';
+    if (!mounted || g.isEmpty) return;
+    setState(() => _openGoal = g);
+    final p = widget.profile;
+    if (p.goals.contains(g)) return;
+    await widget.onProfile(TwoPathsProfile(
+      goals: [...p.goals, g],
+      fears: p.fears,
+      liked: p.liked,
+      needed: p.needed,
+      minutes: p.minutes,
+      createdAt: p.createdAt,
+    ));
   }
 
   Widget _twoCells(Widget act, Widget no, Color divider) => IntrinsicHeight(
@@ -313,7 +330,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
         ),
       );
 
-  Widget _table(WebPalette pal, Sides sides) {
+  Widget _table(WebPalette pal, String goal, Sides sides) {
     Widget head(String title, Color color) => Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           color: color,
@@ -338,7 +355,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             pal.textDim),
         for (var i = 0; i < sides.dims.length; i++)
           InkWell(
-            onTap: () => _editRow(i),
+            onTap: () => _editRow(goal, i),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -362,6 +379,49 @@ class _ComparisonTableState extends State<ComparisonTable> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _goalPanel(WebPalette pal, String goal, Sides sides) {
+    final open = _openGoal == goal;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: pal.panelBg,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+                color: open ? _move : pal.panelBorder,
+                width: open ? 1.6 : 1)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => setState(() => _openGoal = open ? null : goal),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Expanded(
+                    child: Text('هدف: $goal',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: pal.textMain)),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more,
+                      color: pal.textDim),
+                ]),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              alignment: Alignment.topCenter,
+              child: open ? _table(pal, goal, sides) : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -461,8 +521,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
 
   @override
   Widget build(BuildContext context) {
-    final sides = _sides;
-    if (sides == null) {
+    final all = _all;
+    if (all == null) {
       return const Center(child: CircularProgressIndicator());
     }
     final pal = WebPalette.of(context);
@@ -470,39 +530,12 @@ class _ComparisonTableState extends State<ComparisonTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.profile.goals.length > 1)
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            children: [
-              for (final g in widget.profile.goals)
-                ChoiceChip(
-                  label: Text(g),
-                  selected: g == _goal,
-                  onSelected: (_) {
-                    setState(() {
-                      _picked = g;
-                      _sides = null;
-                    });
-                    _load();
-                  },
-                ),
-            ],
-          ),
-        Text('هدف: $_goal',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: pal.textMain)),
-        const SizedBox(height: 10),
-        Material(
-          color: pal.panelBg,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: pal.panelBorder)),
-          child: _table(pal, sides),
+        for (final g in widget.profile.goals)
+          if (all[g] != null) _goalPanel(pal, g, all[g]!),
+        TextButton.icon(
+          onPressed: _addGoal,
+          icon: const Icon(Icons.add),
+          label: const Text('افزودنِ هدف'),
         ),
         const SizedBox(height: 16),
         Align(
