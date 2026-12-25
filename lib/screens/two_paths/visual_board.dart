@@ -153,6 +153,78 @@ Future<void> setMirrorImage(String goal, String slot, String? value) async {
   mirrorImagesVersion.value++;
 }
 
+/// چند خانه با هم نوشته می‌شود؛ مقدارِ null یعنی خالی.
+/// فایلی پاک می‌شود که دیگر در هیچ خانه‌ای نباشد (برای جابه‌جایی مهم است).
+Future<void> _setMirrorImages(
+    String goal, Map<String, String?> changes) async {
+  final all = await _readImages();
+  final g = <String, dynamic>{
+    if (all[goal] is Map) ...all[goal] as Map,
+  };
+  final old = [for (final k in changes.keys) g[k]];
+  for (final e in changes.entries) {
+    if (e.value == null) {
+      g.remove(e.key);
+    } else {
+      g[e.key] = e.value;
+    }
+  }
+  all[goal] = g;
+  final s = await AppPrefs.getInstance();
+  await s.setString(_imagesKey, jsonEncode(all));
+  for (final v in old) {
+    if (v is String && MediaBlob.isRef(v) && !g.containsValue(v)) {
+      _byteCache.remove(v);
+      await MediaBlob.delete(v);
+    }
+  }
+  mirrorImagesVersion.value++;
+}
+
+/// عکسِ انتخاب‌شده را ذخیره می‌کند و مرجعش را برمی‌گرداند
+Future<String> _saveFile(XFile f) async {
+  final bytes = await toWebp(await f.readAsBytes());
+  final (ext, mime) = isWebp(bytes)
+      ? ('webp', 'image/webp')
+      : (bytes.length > 1 && bytes[0] == 0x89
+          ? ('png', 'image/png')
+          : ('jpg', 'image/jpeg'));
+  final ref = await MediaBlob.saveBytes(bytes, name: 'mirror.$ext', mime: mime);
+  _byteCache[ref] = bytes;
+  return ref;
+}
+
+/// چند عکس از گالری؛ به ترتیبِ انتخاب در خانه‌های خالیِ همان طرف می‌نشینند
+Future<void> _pickMany(BuildContext context, String goal, String slot) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final changes = <String, String?>{};
+  try {
+    final files = await ImagePicker()
+        .pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
+    if (files.isEmpty) return;
+    final parts = slot.split('#');
+    final base = parts.length > 1
+        ? slot.substring(0, slot.lastIndexOf('#'))
+        : slot;
+    var n = parts.length > 1 ? int.tryParse(parts.last) ?? 0 : 0;
+    final used = await loadMirrorImages(goal);
+    for (final f in files) {
+      var key = n == 0 ? base : '$base#$n';
+      while (used.containsKey(key)) {
+        n++;
+        key = '$base#$n';
+      }
+      changes[key] = await _saveFile(f);
+      n++;
+    }
+  } catch (e) {
+    debugPrint('mirror multi pick failed: $e');
+    messenger.showSnackBar(
+        const SnackBar(content: Text('بعضی عکس‌ها اضافه نشد')));
+  }
+  if (changes.isNotEmpty) await _setMirrorImages(goal, changes);
+}
+
 Future<void> _pick(BuildContext context, String goal, String slot,
     ImageSource source) async {
   final messenger = ScaffoldMessenger.of(context);
@@ -160,15 +232,7 @@ Future<void> _pick(BuildContext context, String goal, String slot,
     final f = await ImagePicker().pickImage(
         source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
     if (f == null) return;
-    final bytes = await toWebp(await f.readAsBytes());
-    final (ext, mime) = isWebp(bytes)
-        ? ('webp', 'image/webp')
-        : (bytes.length > 1 && bytes[0] == 0x89
-            ? ('png', 'image/png')
-            : ('jpg', 'image/jpeg'));
-    final ref =
-        await MediaBlob.saveBytes(bytes, name: 'mirror.$ext', mime: mime);
-    _byteCache[ref] = bytes;
+    final ref = await _saveFile(f);
     await setMirrorImage(goal, slot, ref);
   } catch (e) {
     debugPrint('mirror pick failed: $e');
@@ -221,7 +285,10 @@ Future<void> editMirrorImage(
   if (!context.mounted || choice == null) return;
   switch (choice) {
     case 'gallery':
-      await _pick(context, goal, slot, ImageSource.gallery);
+      // خانه‌ی خالی: چندتایی؛ خانه‌ی پُر: جایگزینیِ همان یک عکس
+      has
+          ? await _pick(context, goal, slot, ImageSource.gallery)
+          : await _pickMany(context, goal, slot);
     case 'camera':
       await _pick(context, goal, slot, ImageSource.camera);
     case 'library':
@@ -483,6 +550,92 @@ class _VisualRowsState extends State<VisualRows> {
         act: act);
   }
 
+  EdgeDraggingAutoScroller? _scroller;
+
+  /// عکسِ کشیده‌شده جای مقصد می‌رود و بقیه‌ی همان طرف به ترتیب جابه‌جا می‌شوند
+  Future<void> _reorder(int i, bool act, int from, int to) async {
+    final filled = [
+      for (final n in [0, ..._extras(i)])
+        if (_images.containsKey(_slot(i, act, n))) n,
+    ];
+    final values = [for (final n in filled) _images[_slot(i, act, n)]!];
+    final a = filled.indexOf(from);
+    if (a < 0) return;
+    final changes = <String, String?>{};
+    final b = filled.indexOf(to);
+    if (b < 0) {
+      changes[_slot(i, act, from)] = null;
+      changes[_slot(i, act, to)] = values[a];
+    } else {
+      values.insert(b, values.removeAt(a));
+      for (var k = 0; k < filled.length; k++) {
+        changes[_slot(i, act, filled[k])] = values[k];
+      }
+    }
+    HapticFeedback.mediumImpact();
+    // نمایشِ فوری، بعد ذخیره
+    setState(() {
+      final next = {..._images};
+      for (final e in changes.entries) {
+        e.value == null ? next.remove(e.key) : next[e.key] = e.value!;
+      }
+      _images = next;
+    });
+    await _setMirrorImages(widget.goal, changes);
+    unawaited(MirrorCloud.syncQuietly());
+  }
+
+  /// نگه‌داشتنِ انگشت روی عکس و کشیدن روی عکسِ دیگرِ همان طرف
+  Widget _draggable(int i, bool act, int n, Widget child) {
+    final value = _images[_slot(i, act, n)];
+    final picture = mirrorPicture(value, _bytes[value]);
+    return DragTarget<(int, bool, int)>(
+      onWillAcceptWithDetails: (d) =>
+          d.data.$1 == i && d.data.$2 == act && d.data.$3 != n,
+      onAcceptWithDetails: (d) => _reorder(i, act, d.data.$3, n),
+      builder: (context, over, _) {
+        final body = picture == null
+            ? child
+            : LongPressDraggable<(int, bool, int)>(
+                data: (i, act, n),
+                dragAnchorStrategy: pointerDragAnchorStrategy,
+                onDragStarted: () {
+                  HapticFeedback.mediumImpact();
+                  _scroller = EdgeDraggingAutoScroller(Scrollable.of(this.context),
+                      velocityScalar: 30);
+                },
+                onDragUpdate: (d) => _scroller?.startAutoScrollIfNecessary(
+                    Rect.fromCenter(
+                        center: d.globalPosition, width: 40, height: 100)),
+                onDragEnd: (_) => _scroller?.stopAutoScroll(),
+                feedback: FractionalTranslation(
+                  translation: const Offset(-0.5, -0.5),
+                  child: Opacity(
+                    opacity: 0.85,
+                    child: SizedBox(
+                      width: 150,
+                      height: 112,
+                      child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: picture),
+                    ),
+                  ),
+                ),
+                childWhenDragging: Opacity(opacity: 0.3, child: child),
+                child: child,
+              );
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+              border: over.isEmpty
+                  ? null
+                  : Border.all(color: act ? _move : _stay, width: 3)),
+          child: body,
+        );
+      },
+    );
+  }
+
   Widget _editButton(int i, bool act, int n) => MirrorEditButton(
       empty: _images[_slot(i, act, n)] == null,
       onTap: () => _menu(i, act, n));
@@ -539,7 +692,7 @@ class _VisualRowsState extends State<VisualRows> {
     Widget tap(bool act) => Expanded(
           child: AspectRatio(
             aspectRatio: 4 / 3,
-            child: GestureDetector(
+            child: _draggable(i, act, n, GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _menu(i, act, n),
               child: Stack(fit: StackFit.expand, children: [
@@ -555,7 +708,7 @@ class _VisualRowsState extends State<VisualRows> {
                   child: _badge(act ? 'اقدام' : 'رکود', act ? _move : _stay),
                 ),
               ]),
-            ),
+            )),
           ),
         );
     return Stack(alignment: Alignment.center, children: [
