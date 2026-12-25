@@ -108,10 +108,21 @@ class MirrorCloud {
       final keys = mirrorRowKeys(profile, goal, sides);
       final local = await loadMirrorImages(goal);
       final gh = _hash(goal);
-      for (final key in keys) {
-        final dh = _hash(key);
+      // عکس‌های اضافه (#1، #2، …): تا بیشترین شماره‌ی محلی یا ابری
+      var count = cloud.keys.where((k) => k.startsWith('$gh|')).length;
+      for (final k in local.keys) {
+        final n = int.tryParse(k.substring(k.lastIndexOf('#') + 1)) ?? 0;
+        if (n > count) count = n;
+      }
+      final frames = [
+        for (final key in keys)
+          for (var n = 0; n <= count; n++) (key, n == 0 ? '' : '#$n'),
+      ];
+      for (final (key, suffix) in frames) {
+        // قابِ اصلی همان کلیدِ قبلی را دارد
+        final dh = _hash('$key$suffix');
         for (final side in const ['act', 'no']) {
-          final slot = '$key|$side';
+          final slot = '$key|$side$suffix';
           final column = side == 'act' ? 'act_url' : 'stay_url';
           final id = '$gh|$dh|$side';
           final l = local[slot];

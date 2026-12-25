@@ -20,6 +20,18 @@ import 'visual_scenes.dart';
 const _imagesKey = 'two_paths_images_v1';
 const _scene = 'scene:';
 
+/// عنوان‌های دلخواهِ کاربر در نمای تصویری: هدف ← (کلیدِ سطر ← عنوان)
+const _titlesKey = 'two_paths_titles_v1';
+
+Future<Map<String, dynamic>> _readTitles() async {
+  final s = await AppPrefs.getInstance();
+  try {
+    return jsonDecode(s.getString(_titlesKey) ?? '{}') as Map<String, dynamic>;
+  } catch (_) {
+    return <String, dynamic>{};
+  }
+}
+
 const Map<String, (String, String)> _labels = {
   'آزادی و محل زندگی': ('🏠', 'محل زندگی'),
   'کرامت و احترام': ('🛡️', 'احترام'),
@@ -354,14 +366,72 @@ class _VisualRowsState extends State<VisualRows> {
   final _bytes = <String, Uint8List?>{};
   int _haptic = -1; // آخرین پله‌ای که لرزش داده شده
   bool _curtain = false; // false = کنار هم، true = پرده
-  final _split = <int, double>{}; // جای پرده‌ی هر کارت (سهمِ تصویرِ رکود)
+  final _split = <String, double>{}; // جای پرده‌ی هر قاب (سهمِ تصویرِ رکود)
+  Map<String, String> _titles = {};
 
   @override
   void initState() {
     super.initState();
     mirrorImagesVersion.addListener(_load);
     _load();
+    _loadTitles();
     unawaited(MirrorCloud.syncQuietly());
+  }
+
+  Future<void> _loadTitles() async {
+    final g = (await _readTitles())[widget.goal];
+    if (!mounted || g is! Map) return;
+    setState(() => _titles = {
+          for (final e in g.entries) '${e.key}': '${e.value}',
+        });
+  }
+
+  Future<void> _editTitle(int i) async {
+    final key = widget.rowKeys[i];
+    var text = _titles[key] ?? widget.dims[i];
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('ویرایشِ عنوان'),
+          content: TextFormField(
+            initialValue: text,
+            autofocus: true,
+            maxLength: 60,
+            onChanged: (v) => text = v,
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, ''),
+                child: const Text('عنوانِ پیش‌فرض')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, text.trim()),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    if (result == null) return;
+    final all = await _readTitles();
+    final g = <String, dynamic>{
+      if (all[widget.goal] is Map) ...all[widget.goal] as Map,
+    };
+    if (result.isEmpty) {
+      g.remove(key);
+    } else {
+      g[key] = result;
+    }
+    all[widget.goal] = g;
+    final s = await AppPrefs.getInstance();
+    await s.setString(_titlesKey, jsonEncode(all));
+    if (!mounted) return;
+    setState(() => _titles = {
+          for (final e in g.entries) e.key: '${e.value}',
+        });
   }
 
   @override
@@ -380,26 +450,49 @@ class _VisualRowsState extends State<VisualRows> {
     if (mounted) setState(() => _images = images);
   }
 
-  String _slot(int i, bool act) => '${widget.rowKeys[i]}|${act ? 'act' : 'no'}';
+  /// n = 0 قابِ اصلی؛ بقیه عکس‌های اضافه‌ی همان سطر
+  String _slot(int i, bool act, [int n = 0]) =>
+      '${widget.rowKeys[i]}|${act ? 'act' : 'no'}${n == 0 ? '' : '#$n'}';
 
-  Future<void> _menu(int i, bool act) async {
+  /// شماره‌ی قاب‌های اضافه‌ای که دستِ‌کم یک طرفشان عکس دارد
+  List<int> _extras(int i) {
+    final prefix = '${widget.rowKeys[i]}|';
+    return {
+      for (final k in _images.keys)
+        if (k.startsWith(prefix) && k.contains('#'))
+          int.tryParse(k.substring(k.lastIndexOf('#') + 1)) ?? 0,
+    }.where((n) => n > 0).toList()
+      ..sort();
+  }
+
+  /// عکسِ تازه در اولین جای خالیِ همان طرف
+  Future<void> _add(int i, bool act) {
+    var n = 0;
+    while (_images.containsKey(_slot(i, act, n))) {
+      n++;
+    }
+    return _menu(i, act, n);
+  }
+
+  Future<void> _menu(int i, bool act, [int n = 0]) async {
     await editMirrorImage(context,
         goal: widget.goal,
-        slot: _slot(i, act),
+        slot: _slot(i, act, n),
         dim: widget.dims[i],
         text: act ? widget.act[i] : widget.no[i],
         act: act);
   }
 
-  Widget _editButton(int i, bool act) => MirrorEditButton(
-      empty: _images[_slot(i, act)] == null, onTap: () => _menu(i, act));
+  Widget _editButton(int i, bool act, int n) => MirrorEditButton(
+      empty: _images[_slot(i, act, n)] == null,
+      onTap: () => _menu(i, act, n));
 
   static const _move = Color(0xFF178A7C);
   static const _stay = Color(0xFF8C5A43);
 
   /// یک طرف: عکس یا قابِ خالی با +
-  Widget _side(int i, bool act, {Alignment plus = Alignment.center}) {
-    final value = _images[_slot(i, act)];
+  Widget _side(int i, bool act, int n, {Alignment plus = Alignment.center}) {
+    final value = _images[_slot(i, act, n)];
     final picture = mirrorPicture(value, _bytes[value]);
     if (picture != null) return SizedBox.expand(child: picture);
     final color = act ? _move : _stay;
@@ -442,19 +535,19 @@ class _VisualRowsState extends State<VisualRows> {
       );
 
   /// دو عکسِ چسبیده به هم با خطِ وسط و VS (راست = اقدام، چپ = رکود)
-  Widget _versus(WebPalette pal, int i) {
+  Widget _versus(WebPalette pal, int i, [int n = 0]) {
     Widget tap(bool act) => Expanded(
           child: AspectRatio(
             aspectRatio: 4 / 3,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _menu(i, act),
+              onTap: () => _menu(i, act, n),
               child: Stack(fit: StackFit.expand, children: [
-                _side(i, act),
+                _side(i, act, n),
                 const _Scrim(),
                 Align(
                   alignment: act ? Alignment.topRight : Alignment.topLeft,
-                  child: _editButton(i, act),
+                  child: _editButton(i, act, n),
                 ),
                 Align(
                   alignment:
@@ -487,12 +580,12 @@ class _VisualRowsState extends State<VisualRows> {
   }
 
   /// پرده: دستگیره به چپ کشیده شود، آینده‌ی خوب بیشتر دیده می‌شود
-  Widget _curtainView(WebPalette pal, int i) {
+  Widget _curtainView(WebPalette pal, int i, [int n = 0]) {
     return AspectRatio(
       aspectRatio: 4 / 3,
       child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth;
-        final p = _split[i] ?? 0.5;
+        final p = _split['$i#$n'] ?? 0.5;
         void move(Offset at) {
           final v = (at.dx / w).clamp(0.0, 1.0).toDouble();
           // هر ۱۰٪ یک تیک؛ رسیدن به دو سر، ضربه‌ی محکم‌تر
@@ -505,7 +598,7 @@ class _VisualRowsState extends State<VisualRows> {
               HapticFeedback.selectionClick();
             }
           }
-          setState(() => _split[i] = v);
+          setState(() => _split['$i#$n'] = v);
         }
         final curtain = GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -513,10 +606,10 @@ class _VisualRowsState extends State<VisualRows> {
           onHorizontalDragStart: (_) => HapticFeedback.lightImpact(),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
           child: Stack(fit: StackFit.expand, children: [
-            _side(i, true, plus: const Alignment(0.5, 0)),
+            _side(i, true, n, plus: const Alignment(0.5, 0)),
             ClipRect(
               clipper: _LeftPart(p),
-              child: _side(i, false, plus: const Alignment(-0.5, 0)),
+              child: _side(i, false, n, plus: const Alignment(-0.5, 0)),
             ),
             const _Scrim(),
             Align(
@@ -549,8 +642,8 @@ class _VisualRowsState extends State<VisualRows> {
         );
         return Stack(fit: StackFit.expand, children: [
           curtain,
-          Positioned(top: 0, right: 0, child: _editButton(i, true)),
-          Positioned(top: 0, left: 0, child: _editButton(i, false)),
+          Positioned(top: 0, right: 0, child: _editButton(i, true, n)),
+          Positioned(top: 0, left: 0, child: _editButton(i, false, n)),
         ]);
       }),
     );
@@ -585,12 +678,29 @@ class _VisualRowsState extends State<VisualRows> {
             onTap: () => widget.onEditRow(i),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-              child: Text('$emoji ${widget.dims[i]}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: pal.textMain)),
+              child: Row(
+                textDirection: TextDirection.rtl,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                        '$emoji ${_titles[widget.rowKeys[i]] ?? widget.dims[i]}',
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: pal.textMain)),
+                  ),
+                  IconButton(
+                    tooltip: 'ویرایشِ عنوان',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 16,
+                    icon: Icon(Icons.edit_outlined, color: pal.textDim),
+                    onPressed: () => _editTitle(i),
+                  ),
+                ],
+              ),
             ),
           ),
           _curtain ? _curtainView(pal, i) : _versus(pal, i),
@@ -600,6 +710,29 @@ class _VisualRowsState extends State<VisualRows> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [text(false), text(true)],
             ),
+          for (final n in _extras(i))
+            Padding(
+              key: ValueKey('extra-$i-$n'),
+              padding: const EdgeInsets.only(top: 4),
+              child: _curtain ? _curtainView(pal, i, n) : _versus(pal, i, n),
+            ),
+          Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              for (final act in const [false, true])
+                Expanded(
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                        foregroundColor: act ? _move : _stay),
+                    onPressed: () => _add(i, act),
+                    icon: const Icon(Icons.add_photo_alternate_outlined,
+                        size: 18),
+                    label: Text(act ? 'عکسِ اقدام' : 'عکسِ رکود',
+                        textDirection: TextDirection.rtl),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
