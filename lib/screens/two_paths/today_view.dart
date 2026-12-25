@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../theme/web_palette.dart';
+import 'blend_ideas.dart';
 import 'two_paths_data.dart';
 
 /// مرحله‌ی ۲: کارِ کوچکِ امروز + تایمر + «اگر انجام بدی / ندی».
@@ -17,6 +18,7 @@ class _TodayViewState extends State<TodayView> {
   Map<String, dynamic>? _log;
   int? _start;
   String? _task;
+  int _idea = 0; // «پیشنهادِ دیگر»
   Timer? _tick;
 
   int get _target => widget.profile.minutes * 60;
@@ -146,6 +148,7 @@ class _TodayViewState extends State<TodayView> {
     final title = TextStyle(
         fontWeight: FontWeight.w800, fontSize: 15, color: pal.textMain);
     final body = TextStyle(height: 1.7, color: pal.textMain);
+    final ideas = blendIdeas(_currentTask, widget.profile.liked);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -198,6 +201,23 @@ class _TodayViewState extends State<TodayView> {
           ],
         ]),
         if (!done) ...[
+          _card(pal, pal.panelBorder, [
+            Text('با کاری که دوست داری', style: title),
+            if (ideas.isEmpty)
+              Text(
+                  'در «دو آینده ← ویرایش پاسخ‌ها» کارهای دوست‌داشتنی‌ات را اضافه کن.',
+                  style: body)
+            else ...[
+              Text(ideas[(DateTime.now().day + _idea) % ideas.length],
+                  style: body),
+              if (ideas.length > 1)
+                TextButton.icon(
+                  onPressed: () => setState(() => _idea++),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('پیشنهادِ دیگر'),
+                ),
+            ],
+          ]),
           _card(pal, move, [
             Text('اگر امروز انجام بدی', style: title),
             Text(
