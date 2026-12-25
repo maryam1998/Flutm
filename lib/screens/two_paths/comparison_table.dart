@@ -11,6 +11,7 @@ import 'two_paths_data.dart';
 /// جدولِ هدف (دو ستون) + کارهای شاخه‌ای، هر کدام با تقویمِ خودش.
 const _key = 'two_paths_table_v3'; // فقط جدول‌های ویرایش‌شده
 const _oldKey = 'two_paths_table_v2';
+const _goalTasksKey = 'two_paths_goal_tasks_v1'; // کارهای هر هدف
 
 typedef Sides = ({List<String> dims, List<String> act, List<String> no});
 
@@ -173,6 +174,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
   Map<String, Sides>? _all; // جدولِ هر هدف
   String? _openGoal; // فقط یک کرکره باز است تا تمرکز بماند
   Map<String, dynamic> _log = {};
+  Map<String, List<String>> _goalTasks = {};
+  bool _tasksOpen = true;
   final _open = <String>{}; // تقویم‌های باز
 
   @override
@@ -194,8 +197,15 @@ class _ComparisonTableState extends State<ComparisonTable> {
       for (final g in profile.goals) g: await loadSides(profile, g),
     };
     final log = await TwoPathsLog.load();
+    final stored = await _stored(_goalTasksKey);
+    final goalTasks = <String, List<String>>{
+      for (final e in stored.entries)
+        if (e.value is List)
+          e.key: (e.value as List).map((x) => x.toString()).toList(),
+    };
     if (!mounted || profile != widget.profile) return;
     setState(() {
+      _goalTasks = goalTasks;
       _all = all;
       _log = log;
     });
@@ -262,13 +272,43 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await _load();
   }
 
-  Future<void> _setTasks(List<String> tasks) {
+  /// کارهای یک هدف؛ کاری که به هیچ هدفی وصل نشده زیرِ همه دیده می‌شود
+  List<String> _tasksFor(String goal) {
+    final needed = widget.profile.needed;
+    final own = _goalTasks[goal];
+    if (own == null) return needed;
+    final assigned = {
+      for (final g in widget.profile.goals) ...?_goalTasks[g],
+    };
+    return [
+      for (final t in needed)
+        if (own.contains(t) || !assigned.contains(t)) t,
+    ];
+  }
+
+  Future<void> _changeTasks(String goal, {String? add, String? remove}) async {
     final p = widget.profile;
-    return widget.onProfile(TwoPathsProfile(
+    final map = {
+      for (final g in p.goals) g: [..._tasksFor(g)],
+    };
+    final list = map[goal]!;
+    if (add != null && !list.contains(add)) list.add(add);
+    if (remove != null) list.remove(remove);
+    var needed = p.needed;
+    if (add != null && !needed.contains(add)) needed = [...needed, add];
+    // کاری که زیرِ هیچ هدفی نماند، از فهرستِ کلی هم برداشته می‌شود
+    if (remove != null && !map.values.any((l) => l.contains(remove))) {
+      needed = needed.where((t) => t != remove).toList();
+    }
+    setState(() => _goalTasks = map);
+    final s = await AppPrefs.getInstance();
+    await s.setString(_goalTasksKey, jsonEncode(map));
+    if (!mounted || needed.length == p.needed.length) return;
+    await widget.onProfile(TwoPathsProfile(
       goals: p.goals,
       fears: p.fears,
       liked: p.liked,
-      needed: tasks,
+      needed: needed,
       minutes: p.minutes,
       createdAt: p.createdAt,
     ));
@@ -297,10 +337,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
     );
   }
 
-  Future<void> _addTask() async {
+  Future<void> _addTask(String goal) async {
     final t = await _askText('کارِ تازه', 40) ?? '';
-    if (!mounted || t.isEmpty || widget.profile.needed.contains(t)) return;
-    await _setTasks([...widget.profile.needed, t]);
+    if (!mounted || t.isEmpty) return;
+    await _changeTasks(goal, add: t);
   }
 
   Future<void> _addGoal() async {
@@ -408,7 +448,15 @@ class _ComparisonTableState extends State<ComparisonTable> {
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               alignment: Alignment.topCenter,
-              child: open ? _table(pal, goal, sides) : const SizedBox.shrink(),
+              child: open
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _table(pal, goal, sides),
+                        _tasksSection(pal, goal),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
             ),
           ],
         ),
@@ -470,7 +518,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
     return '';
   }
 
-  Widget _taskCard(WebPalette pal, String task) {
+  Widget _taskCard(WebPalette pal, String goal, String task) {
     final now = DateTime.now();
     // هفته از شنبه
     final sat = now.day - (now.weekday + 1) % 7;
@@ -494,13 +542,12 @@ class _ComparisonTableState extends State<ComparisonTable> {
                       fontWeight: FontWeight.w800,
                       color: pal.textMain)),
             ),
-            if (widget.profile.needed.length > 1)
+            if (_tasksFor(goal).length > 1)
               IconButton(
                 tooltip: 'حذفِ کار',
                 visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.close, size: 16, color: pal.textDim),
-                onPressed: () => _setTasks(
-                    widget.profile.needed.where((t) => t != task).toList()),
+                onPressed: () => _changeTasks(goal, remove: task),
               ),
           ]),
           InkWell(
@@ -546,7 +593,6 @@ class _ComparisonTableState extends State<ComparisonTable> {
       return const Center(child: CircularProgressIndicator());
     }
     final pal = WebPalette.of(context);
-    final tasks = widget.profile.needed;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -557,61 +603,73 @@ class _ComparisonTableState extends State<ComparisonTable> {
           icon: const Icon(Icons.add),
           label: const Text('افزودنِ هدف'),
         ),
-        const SizedBox(height: 16),
-        Directionality(
-          textDirection: TextDirection.rtl,
-          child: Container(
-            padding: const EdgeInsets.only(bottom: 4),
-            decoration: BoxDecoration(
-              color: pal.panelBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: pal.panelBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Container(
+      ],
+    );
+  }
+
+  Widget _tasksSection(WebPalette pal, String goal) {
+    final tasks = _tasksFor(goal);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4, end: 4),
+              child: Material(
+                color: _move,
+                borderRadius: BorderRadius.circular(22),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => setState(() => _tasksOpen = !_tasksOpen),
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                        color: _move,
-                        borderRadius: BorderRadius.circular(22)),
-                    child: const Text(
-                        'کارهایی که باید انجام بدهی (برای رسیدن به هدف)',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w800)),
+                    child: Row(children: [
+                      const Expanded(
+                        child: Text(
+                            'کارهایی که باید انجام بدهی (برای رسیدن به هدف)',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      Icon(_tasksOpen ? Icons.expand_less : Icons.expand_more,
+                          color: Colors.white),
+                    ]),
                   ),
                 ),
-                for (var i = 0; i < tasks.length; i++)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                            width: 30,
-                            child: CustomPaint(
-                                painter: _Branch(i == tasks.length - 1))),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.only(end: 10),
-                            child: _taskCard(pal, tasks[i]),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                TextButton.icon(
-                  onPressed: _addTask,
-                  icon: const Icon(Icons.add),
-                  label: const Text('افزودنِ کار'),
-                ),
-              ],
+              ),
             ),
-          ),
+            if (_tasksOpen) ...[
+              for (var i = 0; i < tasks.length; i++)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                          width: 30,
+                          child: CustomPaint(
+                              painter: _Branch(i == tasks.length - 1))),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 10),
+                          child: _taskCard(pal, goal, tasks[i]),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: () => _addTask(goal),
+                icon: const Icon(Icons.add),
+                label: const Text('افزودنِ کار'),
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }
