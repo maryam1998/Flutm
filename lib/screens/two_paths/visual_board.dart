@@ -433,6 +433,7 @@ class _VisualRowsState extends State<VisualRows> {
   Map<String, String> _images = {};
   final _bytes = <String, Uint8List?>{};
   int _haptic = -1; // آخرین پله‌ای که لرزش داده شده
+  bool _curtain = false; // دکمه‌ی بالا: false = کنار هم، true = پرده
   final _curtains = <String>{}; // قاب‌هایی که در حالتِ پرده‌اند
   final _split = <String, double>{}; // جای پرده‌ی هر قاب (سهمِ تصویرِ رکود)
   Map<String, String> _titles = {};
@@ -786,7 +787,7 @@ class _VisualRowsState extends State<VisualRows> {
   /// قابِ عکس + دایره‌ی وسط؛ کشیدنِ VS پرده را فعال می‌کند
   Widget _frame(WebPalette pal, int i, [int n = 0]) {
     final key = '$i#$n';
-    final open = _curtains.contains(key);
+    final open = _curtain || _curtains.contains(key);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       final p = open ? _split[key] ?? 0.5 : 0.5;
@@ -983,6 +984,23 @@ class _VisualRowsState extends State<VisualRows> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Center(
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('کنار هم')),
+                  ButtonSegment(value: true, label: Text('پرده')),
+                ],
+                selected: {_curtain},
+                onSelectionChanged: (s) => setState(() {
+                  _curtain = s.first;
+                  _curtains.clear();
+                  _split.clear();
+                }),
+              ),
+            ),
+          ),
           for (var i = 0; i < widget.dims.length; i++) _rowCard(pal, i),
         ],
       ),
