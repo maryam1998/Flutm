@@ -433,7 +433,7 @@ class _VisualRowsState extends State<VisualRows> {
   Map<String, String> _images = {};
   final _bytes = <String, Uint8List?>{};
   int _haptic = -1; // آخرین پله‌ای که لرزش داده شده
-  bool _curtain = false; // false = کنار هم، true = پرده
+  final _curtains = <String>{}; // قاب‌هایی که در حالتِ پرده‌اند
   final _split = <String, double>{}; // جای پرده‌ی هر قاب (سهمِ تصویرِ رکود)
   Map<String, String> _titles = {};
 
@@ -745,25 +745,96 @@ class _VisualRowsState extends State<VisualRows> {
             )),
           ),
         );
-    return Stack(alignment: Alignment.center, children: [
-      Row(
-        textDirection: TextDirection.ltr,
-        children: [
-          tap(false),
-          const SizedBox(width: 2),
-          tap(true),
-        ],
-      ),
-      IgnorePointer(
-        child: _round(
-            pal,
-            Text('VS',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: pal.textMain))),
-      ),
-    ]);
+    return Row(
+      textDirection: TextDirection.ltr,
+      children: [
+        tap(false),
+        const SizedBox(width: 2),
+        tap(true),
+      ],
+    );
+  }
+
+  void _moveCurtain(String key, double v) {
+    // هر ۱۰٪ یک تیک؛ رسیدن به دو سر، ضربه‌ی محکم‌تر
+    final step = (v * 10).floor();
+    if (step != _haptic) {
+      _haptic = step;
+      if (v == 0 || v == 1) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.selectionClick();
+      }
+    }
+    setState(() {
+      _curtains.add(key);
+      _split[key] = v;
+    });
+  }
+
+  /// رها کردنِ پرده در یکی از دو لبه، قاب را به «کنار هم» برمی‌گرداند
+  void _endCurtain(String key) {
+    final v = _split[key] ?? 0.5;
+    if (v > 0.05 && v < 0.95) return;
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _curtains.remove(key);
+      _split.remove(key);
+    });
+  }
+
+  /// قابِ عکس + دایره‌ی وسط؛ کشیدنِ VS پرده را فعال می‌کند
+  Widget _frame(WebPalette pal, int i, [int n = 0]) {
+    final key = '$i#$n';
+    final open = _curtains.contains(key);
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      final p = open ? _split[key] ?? 0.5 : 0.5;
+      void drag(Offset global) {
+        final at = (context.findRenderObject() as RenderBox)
+            .globalToLocal(global);
+        _moveCurtain(key, (at.dx / w).clamp(0.0, 1.0).toDouble());
+      }
+
+      return Stack(children: [
+        open ? _curtainView(pal, i, n) : _versus(pal, i, n),
+        // کلیدِ ثابت تا کشیدن هنگامِ عوض‌شدنِ حالت قطع نشود
+        Positioned(
+          key: const ValueKey('knob'),
+          left: (w * p - 28).clamp(0.0, w - 56).toDouble(),
+          top: 0,
+          bottom: 0,
+          width: 56,
+          child: Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (d) => drag(d.globalPosition),
+              onHorizontalDragUpdate: (d) => drag(d.globalPosition),
+              onHorizontalDragEnd: (_) => _endCurtain(key),
+              onHorizontalDragCancel: () => _endCurtain(key),
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: Center(
+                  child: open
+                      ? _round(
+                          pal,
+                          Icon(Icons.code, size: 28, color: pal.textMain),
+                          size: 56)
+                      : _round(
+                          pal,
+                          Text('VS',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  color: pal.textMain))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
+    });
   }
 
   /// پرده: دستگیره به چپ کشیده شود، آینده‌ی خوب بیشتر دیده می‌شود
@@ -773,25 +844,14 @@ class _VisualRowsState extends State<VisualRows> {
       child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth;
         final p = _split['$i#$n'] ?? 0.5;
-        void move(Offset at) {
-          final v = (at.dx / w).clamp(0.0, 1.0).toDouble();
-          // هر ۱۰٪ یک تیک؛ رسیدن به دو سر، ضربه‌ی محکم‌تر
-          final step = (v * 10).floor();
-          if (step != _haptic) {
-            _haptic = step;
-            if (v == 0 || v == 1) {
-              HapticFeedback.mediumImpact();
-            } else {
-              HapticFeedback.selectionClick();
-            }
-          }
-          setState(() => _split['$i#$n'] = v);
-        }
+        void move(Offset at) =>
+            _moveCurtain('$i#$n', (at.dx / w).clamp(0.0, 1.0).toDouble());
         final curtain = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => move(d.localPosition),
           onHorizontalDragStart: (_) => HapticFeedback.lightImpact(),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
+          onHorizontalDragEnd: (_) => _endCurtain('$i#$n'),
           child: Stack(fit: StackFit.expand, children: [
             _side(i, true, n, plus: const Alignment(0.5, 0)),
             ClipRect(
@@ -814,16 +874,6 @@ class _VisualRowsState extends State<VisualRows> {
               bottom: 0,
               width: 3,
               child: const ColoredBox(color: Colors.white),
-            ),
-            Positioned(
-              left: (w * p - 28).clamp(0.0, w - 56).toDouble(),
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: _round(
-                    pal, Icon(Icons.code, size: 28, color: pal.textMain),
-                    size: 56),
-              ),
             ),
           ]),
         );
@@ -890,7 +940,7 @@ class _VisualRowsState extends State<VisualRows> {
               ),
             ),
           ),
-          _curtain ? _curtainView(pal, i) : _versus(pal, i),
+          _frame(pal, i),
           if (widget.showText)
             Row(
               textDirection: TextDirection.ltr,
@@ -901,7 +951,7 @@ class _VisualRowsState extends State<VisualRows> {
             Padding(
               key: ValueKey('extra-$i-$n'),
               padding: const EdgeInsets.only(top: 4),
-              child: _curtain ? _curtainView(pal, i, n) : _versus(pal, i, n),
+              child: _frame(pal, i, n),
             ),
           Row(
             textDirection: TextDirection.ltr,
@@ -933,19 +983,6 @@ class _VisualRowsState extends State<VisualRows> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Center(
-              child: SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('کنار هم')),
-                  ButtonSegment(value: true, label: Text('پرده')),
-                ],
-                selected: {_curtain},
-                onSelectionChanged: (s) => setState(() => _curtain = s.first),
-              ),
-            ),
-          ),
           for (var i = 0; i < widget.dims.length; i++) _rowCard(pal, i),
         ],
       ),
