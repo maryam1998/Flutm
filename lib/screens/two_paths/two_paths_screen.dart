@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../state/background_store.dart';
 import '../../theme/web_palette.dart';
 import '../settings_sheet.dart';
+import 'today_view.dart';
 import 'two_paths_data.dart';
 
 /// طرحِ «دو مسیر» — مرحله‌ی ۱: تنظیم اولیه و صفحه‌ی دو آینده.
@@ -17,6 +18,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   TwoPathsProfile? _profile;
   bool _loading = true;
   bool _editing = false;
+  bool _showFutures = false; // false = امروز
 
   String _goal = '';
   final _fears = <String>{};
@@ -87,7 +89,9 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: Text(form ? 'تنظیم اولیه' : 'دو آینده'),
+          title: Text(form
+              ? 'تنظیم اولیه'
+              : (_showFutures ? 'دو آینده' : 'امروز')),
           actions: [
             IconButton(
               tooltip: 'تنظیمات',
@@ -100,7 +104,31 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
             ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
-                children: form ? _formItems(pal) : _futureItems(pal),
+                children: form
+                    ? _formItems(pal)
+                    : [
+                        Center(
+                          child: SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment(value: false, label: Text('امروز')),
+                              ButtonSegment(
+                                  value: true, label: Text('دو آینده')),
+                            ],
+                            selected: {_showFutures},
+                            onSelectionChanged: (v) =>
+                                setState(() => _showFutures = v.first),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        // هر دو زنده می‌مانند تا تایمر با عوض‌کردنِ بخش قطع نشود
+                        Offstage(
+                          offstage: _showFutures,
+                          child: TodayView(
+                              key: const ValueKey('today'),
+                              profile: _profile!),
+                        ),
+                        if (_showFutures) ..._futureItems(pal),
+                      ],
               ),
       ),
     );

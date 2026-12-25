@@ -73,3 +73,41 @@ List<String> doorsFor(String goal) => switch (goal) {
 
 String faNum(num n) => n.toString().replaceAllMapped(
     RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
+
+/// ثبتِ روزانه (تاریخ → کارِ انجام‌شده و دقیقه) و تایمرِ در حالِ اجرا.
+class TwoPathsLog {
+  static const _key = 'two_paths_log_v1';
+  static const _timerKey = 'two_paths_timer_v1';
+
+  static String dayKey([DateTime? d]) {
+    final t = d ?? DateTime.now();
+    return '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+  }
+
+  static Future<Map<String, dynamic>> load() async {
+    final p = await AppPrefs.getInstance();
+    try {
+      return jsonDecode(p.getString(_key) ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  static Future<void> save(Map<String, dynamic> log) async {
+    final p = await AppPrefs.getInstance();
+    await p.setString(_key, jsonEncode(log));
+  }
+
+  /// زمانِ شروعِ تایمر (ساعتِ واقعی)؛ با بستنِ برنامه از بین نمی‌رود
+  static Future<int?> timerStart() async =>
+      (await AppPrefs.getInstance()).getInt(_timerKey);
+
+  static Future<void> setTimer(int? ms) async {
+    final p = await AppPrefs.getInstance();
+    if (ms == null) {
+      await p.remove(_timerKey);
+    } else {
+      await p.setInt(_timerKey, ms);
+    }
+  }
+}
