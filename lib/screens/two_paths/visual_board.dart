@@ -13,6 +13,7 @@ import '../../services/media_blob.dart';
 import '../../services/webp.dart';
 import '../../theme/web_palette.dart';
 import 'mirror_cloud.dart';
+import 'photo_viewer.dart';
 import 'visual_scenes.dart';
 
 /// سطرهای «نمای تصویری» جدولِ آینه‌ی تصمیم: برای هر خانه یک قابِ عکس.
@@ -633,6 +634,38 @@ class _VisualRowsState extends State<VisualRows> {
         withCaption: true);
   }
 
+  /// لمسِ عکس آن را تمام‌صفحه باز می‌کند؛ قابِ خالی مثلِ قبل منوی افزودن را
+  Future<void> _tapPhoto(int i, bool act, int n) async {
+    final slots = <(int, bool, int)>[];
+    final photos = <ViewerPhoto>[];
+    for (var r = 0; r < widget.dims.length; r++) {
+      for (final k in [0, ..._extras(r)]) {
+        for (final a in const [true, false]) {
+          final value = _images[_slot(r, a, k)];
+          final picture = mirrorPicture(value, _bytes[value]);
+          if (picture == null) continue;
+          final scene = value!.startsWith(_scene);
+          slots.add((r, a, k));
+          photos.add(ViewerPhoto(
+            bytes: scene ? null : _bytes[value],
+            scene: scene ? picture : null,
+            caption: _captions[_slot(r, a, k)] ?? '',
+          ));
+        }
+      }
+    }
+    final start = slots.indexOf((i, act, n));
+    if (start < 0) return _menu(i, act, n);
+    final edit = await Navigator.of(context, rootNavigator: true).push<int>(
+      MaterialPageRoute(
+        builder: (_) => PhotoViewer(photos: photos, initial: start),
+      ),
+    );
+    if (edit == null || !mounted) return;
+    final (r, a, k) = slots[edit];
+    await _menu(r, a, k);
+  }
+
   EdgeDraggingAutoScroller? _scroller;
 
   /// عکسِ کشیده‌شده جای مقصد می‌رود و بقیه‌ی همان طرف به ترتیب جابه‌جا می‌شوند
@@ -743,7 +776,7 @@ class _VisualRowsState extends State<VisualRows> {
     );
   }
 
-  /// فقط قابِ خالی آیکنِ دوربین دارد؛ عکس با لمسِ خودش ویرایش می‌شود
+  /// فقط قابِ خالی آیکنِ دوربین دارد؛ عکس با لمس بزرگ می‌شود و همان‌جا ویرایش دارد
   Widget _editButton(int i, bool act, int n) =>
       _images[_slot(i, act, n)] != null
           ? const SizedBox.shrink()
@@ -831,7 +864,7 @@ class _VisualRowsState extends State<VisualRows> {
             aspectRatio: 4 / 3,
             child: _draggable(i, act, n, GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _menu(i, act, n),
+              onTap: () => _tapPhoto(i, act, n),
               child: Stack(fit: StackFit.expand, children: [
                 _side(i, act, n),
                 const _Scrim(),
@@ -958,7 +991,7 @@ class _VisualRowsState extends State<VisualRows> {
         final curtain = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) =>
-              _menu(i, d.localPosition.dx >= w * p, n),
+              _tapPhoto(i, d.localPosition.dx >= w * p, n),
           onHorizontalDragStart: (_) => HapticFeedback.lightImpact(),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
           onHorizontalDragEnd: (_) => _endCurtain('$i#$n'),
