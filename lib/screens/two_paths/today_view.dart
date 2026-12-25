@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
+import 'peers_service.dart';
 import 'two_paths_data.dart';
 
 /// مرحله‌ی ۲: کارِ کوچکِ امروز + تایمر + «اگر انجام بدی / ندی».
@@ -89,11 +90,13 @@ class _TodayViewState extends State<TodayView> {
     };
     if (mounted) setState(() {});
     await TwoPathsLog.save(_log!);
+    unawaited(PeersService.syncQuietly());
   }
 
   Future<void> _undo() async {
     setState(() => _log!.remove(TwoPathsLog.dayKey()));
     await TwoPathsLog.save(_log!);
+    unawaited(PeersService.syncQuietly());
   }
 
   String get _currentTask {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/web_palette.dart';
+import 'peers_card.dart';
 import 'two_paths_data.dart';
 
 /// مرحله‌ی ۳: فاصله از رکود، درهای فرصت، استریک، هزینه‌ی فرصت و «خودِ عقب‌مانده».
@@ -157,6 +158,7 @@ class _CompareViewState extends State<CompareView> {
           ),
           Text('۷ روزِ اخیر (آخری: امروز)', style: dim),
         ]),
+        const PeersCard(),
         card([
           Text('تو و «خودِ عقب‌مانده»، پایانِ ۶ ماه', style: title),
           Text('نسخه‌ای که کاری نکرد: ${faNum(0)} دقیقه.', style: body),
