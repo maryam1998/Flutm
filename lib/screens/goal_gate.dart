@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../services/auth_service.dart';
-import '../state/background_store.dart';
-import '../theme/web_palette.dart';
 import '../widgets/paywall.dart';
 import 'map_tab.dart';
-import 'settings_sheet.dart';
+import 'two_paths/two_paths_screen.dart';
 
 /// نقشه‌ی بیابان (سیستم هدف‌گذاریِ فعلی) فقط برای این ایمیل‌ها دیده می‌شود.
 const Set<String> kDesertMapEmails = {'maryam.s.sharifiyan@gmail.com'};
@@ -16,7 +13,8 @@ bool get canSeeDesertMap {
   return email != null && kDesertMapEmails.contains(email);
 }
 
-/// تبِ «هدف گذاری»: صاحبِ دسترسی نقشه را می‌بیند؛ بقیه پیامِ «به‌زودی».
+/// تبِ «هدف گذاری»: همه طرحِ «دو مسیر» را می‌بینند؛
+/// فقط مدیر کلیدِ رفتن به نقشه‌ی بیابان را هم دارد.
 class GoalGate extends StatelessWidget {
   const GoalGate({super.key});
 
@@ -24,42 +22,57 @@ class GoalGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AuthService.instance,
-      builder: (context, _) => canSeeDesertMap
-          ? const PremiumGate(title: 'هدف گذاری', child: MapTab())
-          : const _ComingSoon(),
+      builder: (context, _) => PremiumGate(
+        title: 'هدف گذاری',
+        child: canSeeDesertMap ? const _AdminGoals() : const TwoPathsScreen(),
+      ),
     );
   }
 }
 
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon();
+class _AdminGoals extends StatefulWidget {
+  const _AdminGoals();
+  @override
+  State<_AdminGoals> createState() => _AdminGoalsState();
+}
+
+class _AdminGoalsState extends State<_AdminGoals> {
+  bool _desert = false;
+  bool _desertBuilt = false; // نقشه فقط بعد از اولین انتخاب ساخته می‌شود
+
+  Widget _page(bool visible, Widget child) => Offstage(
+        offstage: !visible,
+        child: TickerMode(enabled: visible, child: child),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final p = WebPalette.of(context);
-    final hasBg = context.watch<BackgroundStore>().overridesBackdrop;
-    return ColoredBox(
-      color: hasBg ? Colors.transparent : p.bg2,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('هدف گذاری'),
-          actions: [
-            // تنظیمات (و خروج از حساب) فقط از همین تب باز می‌شود
-            IconButton(
-              tooltip: 'تنظیمات',
-              icon: const Icon(Icons.settings),
-              onPressed: () => showSettingsSheet(context),
-            ),
-          ],
-        ),
-        body: Center(
-          child: Text(
-            'سیستم جدید هدف‌گذاری به‌زودی…',
-            style: TextStyle(color: p.textDim),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('طرح جدید')),
+              ButtonSegment(value: true, label: Text('بیابان')),
+            ],
+            selected: {_desert},
+            onSelectionChanged: (v) => setState(() {
+              _desert = v.first;
+              if (_desert) _desertBuilt = true;
+            }),
           ),
         ),
-      ),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _page(!_desert, const TwoPathsScreen()),
+              if (_desertBuilt) _page(_desert, const MapTab()),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
