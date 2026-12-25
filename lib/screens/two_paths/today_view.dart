@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -8,7 +9,7 @@ import 'comparison_table.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
 
-/// مرحله‌ی ۲: کارِ کوچکِ امروز + تایمر + «اگر انجام بدی / ندی».
+/// مرحله‌ی ۲: خانه‌ی امروز — آینه‌ی تصمیم، کارها با تایمر و وضعیتِ امروز.
 class TodayView extends StatefulWidget {
   const TodayView({super.key, required this.profile});
   final TwoPathsProfile profile;
@@ -19,7 +20,8 @@ class TodayView extends StatefulWidget {
 class _TodayViewState extends State<TodayView> {
   Map<String, dynamic>? _log;
   int? _start;
-  String? _task;
+  String? _running; // کاری که تایمرش روشن است
+  Sides? _sides;
   int _idea = 0; // «پیشنهادِ دیگر»
   Timer? _tick;
 
@@ -51,9 +53,13 @@ class _TodayViewState extends State<TodayView> {
       start = null;
     }
     final task = start == null ? null : await TwoPathsLog.timerTask();
+    final goals = widget.profile.goals;
+    final sides =
+        await loadSides(widget.profile, goals[DateTime.now().day % goals.length]);
     if (!mounted) return;
     setState(() {
-      _task = task;
+      _running = task;
+      _sides = sides;
       _log = log;
       _start = start;
     });
@@ -72,10 +78,13 @@ class _TodayViewState extends State<TodayView> {
     });
   }
 
-  Future<void> _startTimer() async {
+  Future<void> _startTimer(String task) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    await TwoPathsLog.setTimerTask(_currentTask);
-    setState(() => _start = now);
+    await TwoPathsLog.setTimerTask(task);
+    setState(() {
+      _running = task;
+      _start = now;
+    });
     _run();
     await TwoPathsLog.setTimer(now);
   }
@@ -86,13 +95,11 @@ class _TodayViewState extends State<TodayView> {
     await TwoPathsLog.setTimer(null);
   }
 
-  Future<void> _done() async {
-    final task = _currentTask;
-    await _stopTimer();
+  Future<void> _done([String? picked]) async {
+    final task = picked ?? _runningTask;
+    if (_start != null && task == _runningTask) await _stopTimer();
     await _mark(task, widget.profile.minutes);
   }
-
-  Future<void> _undo() => _mark(_currentTask, null);
 
   /// همیشه از نسخه‌ی تازه‌ی ثبت‌ها (تقویمِ جدول هم آن را تغییر می‌دهد)
   Future<void> _mark(String task, int? minutes) async {
@@ -100,10 +107,7 @@ class _TodayViewState extends State<TodayView> {
     TwoPathsLog.setTask(log, TwoPathsLog.dayKey(), task, minutes);
     await TwoPathsLog.save(log);
     if (mounted) {
-      setState(() {
-        _log = log;
-        _task = task;
-      });
+      setState(() => _log = log);
     }
     unawaited(PeersService.syncQuietly());
   }
@@ -111,10 +115,13 @@ class _TodayViewState extends State<TodayView> {
   bool _isDone(String task) => TwoPathsLog.tasksOf(_log?[TwoPathsLog.dayKey()])
       .containsKey(task);
 
-  String get _currentTask {
+  String get _runningTask => widget.profile.needed.contains(_running)
+      ? _running!
+      : widget.profile.needed.first;
+
+  /// کارِ بعدی: چند کار نوبتی؛ اول آن‌که امروز تیک نخورده
+  String get _nextTask {
     final list = widget.profile.needed;
-    if (_task != null && list.contains(_task)) return _task!;
-    // چند کار: نوبتی؛ اول آن‌که امروز تیک نخورده
     final d = DateTime.now().day % list.length;
     final order = [...list.sublist(d), ...list.sublist(0, d)];
     return order.firstWhere((t) => !_isDone(t), orElse: () => order.first);
@@ -142,114 +149,285 @@ class _TodayViewState extends State<TodayView> {
             crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
+  static String _pct(double v) {
+    final x = v * 100;
+    return '${faNum(x >= 10 || x == 0 ? x.round() : double.parse(x.toStringAsFixed(1)))}٪';
+  }
+
+  static const _move = Color(0xFF178A7C);
+  static const _stay = Color(0xFFC0533F);
+
+  Widget _chip(String text, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(20)),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w800, color: color)),
+      );
+
+  Widget _mirror(WebPalette pal, int k) {
+    final sides = _sides!;
+    final allDone = widget.profile.needed.every(_isDone);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: pal.panelBorder),
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.centerEnd,
+          end: AlignmentDirectional.centerStart,
+          colors: [
+            Color.alphaBlend(_move.withValues(alpha: 0.18), pal.panelBg),
+            Color.alphaBlend(_stay.withValues(alpha: 0.18), pal.panelBg),
+          ],
+        ),
+      ),
+      child: Column(children: [
+        Text('آینه‌ی امروز: یک تصمیم کوچک',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                color: pal.textMain)),
+        const SizedBox(height: 8),
+        Text(
+            allDone
+                ? 'امروز قدم‌هایت را برداشتی؛ یک روز نزدیک‌تر به «${sides.act[k]}».'
+                : 'اگر امروز ${faNum(widget.profile.minutes)} دقیقه «$_nextTask» را تحمل نکنی، فردا باید این را تحمل کنی: «${sides.no[k]}»',
+            textAlign: TextAlign.center,
+            style: TextStyle(height: 1.8, color: pal.textMain)),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _chip('مسیر اقدام', _move),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text('vs', style: TextStyle(color: pal.textDim)),
+          ),
+          _chip('مسیر رکود', _stay),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _taskCard(WebPalette pal, String task, int k) {
+    final sides = _sides!;
+    final done = _isDone(task);
+    final running = _start != null && task == _runningTask;
+    final left = (running ? _target - _elapsed : _target)
+        .clamp(0, _target)
+        .toInt();
+    final clock =
+        '${faNum(left ~/ 60)}:${faNum(left % 60).padLeft(2, '۰')}';
+    return _card(pal, done ? _move : pal.panelBorder, [
+      Text('$task (${faNum(widget.profile.minutes)} دقیقه)',
+          style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: pal.textMain)),
+      const SizedBox(height: 4),
+      Text(
+          'پاداش: یک قدم دورتر از «${sides.no[k]}» و نزدیک‌تر به «${sides.dims[k]}»',
+          style: TextStyle(fontSize: 13, height: 1.7, color: pal.textDim)),
+      const SizedBox(height: 6),
+      Row(children: [
+        Icon(Icons.circle,
+            size: 10,
+            color: done
+                ? _move
+                : running
+                    ? const Color(0xFFE0A030)
+                    : pal.textDim),
+        const SizedBox(width: 6),
+        Text(
+            done
+                ? 'امروز انجام شد'
+                : running
+                    ? 'در حال انجام'
+                    : 'انجام نشده',
+            style: TextStyle(fontSize: 12, color: pal.textDim)),
+      ]),
+      if (running)
+        Text(clock,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                color: pal.textMain)),
+      const SizedBox(height: 8),
+      if (done)
+        TextButton(
+            onPressed: () => _mark(task, null),
+            child: const Text('لغوِ ثبتِ امروز'))
+      else ...[
+        if (running)
+          OutlinedButton.icon(
+            onPressed: _stopTimer,
+            icon: const Icon(Icons.stop),
+            label: const Text('توقف (ثبت نمی‌شود)'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: _start == null ? () => _startTimer(task) : null,
+            icon: const Icon(Icons.rocket_launch_outlined, size: 18),
+            label: Text('شروع $task'),
+          ),
+        TextButton(
+            onPressed: () => _done(task),
+            child: const Text('بدون تایمر انجامش دادم')),
+      ],
+    ]);
+  }
+
+  Widget _stat(WebPalette pal, String label, String value) => Expanded(
+        child: _card(pal, pal.panelBorder, [
+          Text(label, style: TextStyle(fontSize: 12, color: pal.textDim)),
+          const SizedBox(height: 4),
+          Text(value,
+              style: TextStyle(
+                  height: 1.6,
+                  fontWeight: FontWeight.w800,
+                  color: pal.textMain)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final log = _log;
-    if (log == null) {
+    if (log == null || _sides == null) {
       return const Padding(
         padding: EdgeInsets.all(30),
         child: Center(child: CircularProgressIndicator()),
       );
     }
     final pal = WebPalette.of(context);
-    const stay = Color(0xFF8A8F9E);
-    const move = Color(0xFF178A7C);
-    final done = _isDone(_currentTask);
-    final total = log.values.fold<int>(
-        0, (s, v) => s + (v is Map ? (v['minutes'] as num? ?? 0).toInt() : 0));
-    final left = (_start == null ? _target : _target - _elapsed)
-        .clamp(0, _target)
-        .toInt();
-    final clock =
-        '${faNum(left ~/ 60)}:${faNum(left % 60).padLeft(2, '۰')}';
-    final title = TextStyle(
-        fontWeight: FontWeight.w800, fontSize: 15, color: pal.textMain);
-    final body = TextStyle(height: 1.7, color: pal.textMain);
-    final ideas = blendIdeas(_currentTask, widget.profile.liked);
+    final p = widget.profile;
+    int minutesOf(Object? v) =>
+        v is Map ? (v['minutes'] as num? ?? 0).toInt() : 0;
+    final now = DateTime.now();
+    final total = log.values.fold<int>(0, (s, v) => s + minutesOf(v));
+    final goalMin = p.minutes * 180;
+    final progress = (total / goalMin).clamp(0.0, 1.0).toDouble();
+    final todayGain = (minutesOf(log[TwoPathsLog.dayKey()]) / goalMin)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    bool did(int ago) => log.containsKey(
+        TwoPathsLog.dayKey(DateTime(now.year, now.month, now.day - ago)));
+    var streak = 0;
+    for (var i = did(0) ? 0 : 1; did(i); i++) {
+      streak++;
+    }
+    final steps = log.values
+        .fold<int>(0, (s, v) => s + TwoPathsLog.tasksOf(v).length);
+    final k = now.day % _sides!.dims.length;
+    final ideas = blendIdeas(_nextTask, p.liked);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _card(pal, done ? move : pal.panelBorder, [
-          Text('روز ${faNum(_day)} از ${faNum(180)}',
-              style: TextStyle(fontSize: 12, color: pal.textDim)),
-          const SizedBox(height: 4),
-          if (widget.profile.needed.length > 1 && _start == null)
-            Wrap(
-              spacing: 8,
+        Row(children: [
+          CircleAvatar(
+              backgroundColor: _move.withValues(alpha: 0.15),
+              child: const Icon(Icons.person, color: _move)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final t in widget.profile.needed)
-                  ChoiceChip(
-                    label: Text(_isDone(t) ? '$t ✅' : t),
-                    selected: t == _currentTask,
-                    onSelected: (_) => setState(() => _task = t),
-                  ),
+                Text('سلام',
+                    style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: pal.textMain)),
+                Text('امروز چه قدمی برمی‌داری؟',
+                    style: TextStyle(fontSize: 12, color: pal.textDim)),
               ],
             ),
-          if (done) ...[
-            Text('امروز انجام شد ✅', style: title),
-            Text('مجموعِ تمرینِ تو: ${faNum(total)} دقیقه', style: body),
-            TextButton(onPressed: _undo, child: const Text('لغوِ ثبتِ امروز')),
-          ] else ...[
-            Text('فقط ${faNum(widget.profile.minutes)} دقیقه «$_currentTask»',
-                style: title),
-            const SizedBox(height: 10),
-            Text(clock,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 40,
-                    fontWeight: FontWeight.w900,
-                    color: pal.textMain)),
-            const SizedBox(height: 8),
-            if (_start == null)
-              FilledButton.icon(
-                onPressed: _startTimer,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('همین الان شروع کن'),
-              )
-            else
-              OutlinedButton.icon(
-                onPressed: _stopTimer,
-                icon: const Icon(Icons.stop),
-                label: const Text('توقف (ثبت نمی‌شود)'),
-              ),
-            TextButton(
-                onPressed: _done, child: const Text('بدون تایمر انجامش دادم')),
-          ],
+          ),
+          _chip('🔥 ${faNum(streak)} روز متوالی', const Color(0xFFC9701C)),
         ]),
-        if (!done) ...[
-          FocusLine(profile: widget.profile, task: _currentTask),
-          _card(pal, pal.panelBorder, [
-            Text('با کاری که دوست داری', style: title),
-            if (ideas.isEmpty)
-              Text(
-                  'در «جدول ← ویرایش پاسخ‌ها» کارهای دوست‌داشتنی‌ات را اضافه کن.',
-                  style: body)
-            else ...[
-              Text(ideas[(DateTime.now().day + _idea) % ideas.length],
-                  style: body),
-              if (ideas.length > 1)
-                TextButton.icon(
-                  onPressed: () => setState(() => _idea++),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('پیشنهادِ دیگر'),
-                ),
+        const SizedBox(height: 12),
+        _mirror(pal, k),
+        for (final t in p.needed) _taskCard(pal, t, k),
+        _card(pal, pal.panelBorder, [
+          SizedBox(
+            height: 130,
+            child: CustomPaint(
+              painter: _Gauge(progress, pal.textDim.withValues(alpha: 0.2)),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('وضعیت امروز:',
+                      style: TextStyle(fontSize: 12, color: pal.textDim)),
+                  Text('+${_pct(todayGain)} به سمت آزادی',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: pal.textMain)),
+                  Text('فاصله از رکود: ${_pct(progress)}',
+                      style: const TextStyle(fontSize: 13, color: _stay)),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _stat(pal, 'تعهد هفته:', 'تمرین روزانه‌ی $_nextTask'),
+              const SizedBox(width: 10),
+              _stat(pal, 'مسیر اقدام:', '${faNum(steps)} گام برداشته‌شده'),
             ],
+          ),
+        ),
+        if (ideas.isNotEmpty)
+          _card(pal, pal.panelBorder, [
+            Text('با کاری که دوست داری',
+                style: TextStyle(
+                    fontWeight: FontWeight.w800, color: pal.textMain)),
+            Text(ideas[(now.day + _idea) % ideas.length],
+                style: TextStyle(height: 1.7, color: pal.textMain)),
+            if (ideas.length > 1)
+              TextButton.icon(
+                onPressed: () => setState(() => _idea++),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('پیشنهادِ دیگر'),
+              ),
           ]),
-          _card(pal, move, [
-            Text('اگر امروز انجام بدی', style: title),
-            Text(
-                'مجموعِ تمرینت ${faNum(total + widget.profile.minutes)} دقیقه می‌شود و یک قدم به «${widget.profile.goals.join('» و «')}» نزدیک‌تر می‌شوی.',
-                style: body),
-          ]),
-          _card(pal, stay, [
-            Text('اگر امروز انجام ندی', style: title),
-            Text(
-                'مجموعت ${faNum(total)} دقیقه می‌ماند و یکی از ${faNum(180 - _day + 1)} روزِ باقی‌مانده بدونِ قدم می‌گذرد. فردا هم می‌شود ادامه داد.',
-                style: body),
-          ]),
-        ],
+        Text('روز ${faNum(_day)} از ${faNum(180)}',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: pal.textDim)),
       ],
     );
   }
+}
+
+/// نیم‌دایره‌ی فاصله از رکود
+class _Gauge extends CustomPainter {
+  const _Gauge(this.value, this.track);
+  final double value;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = math.min(size.width / 2 - 8, size.height - 8);
+    final rect = Rect.fromCircle(
+        center: Offset(size.width / 2, size.height - 4), radius: r);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 12
+      ..strokeCap = StrokeCap.round
+      ..color = track;
+    canvas.drawArc(rect, math.pi, math.pi, false, paint);
+    if (value <= 0) return;
+    paint.shader = const LinearGradient(
+        colors: [Color(0xFF2FB8A6), Color(0xFF6BBF7A)]).createShader(rect);
+    canvas.drawArc(rect, math.pi, math.pi * value, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_Gauge old) => old.value != value || old.track != track;
 }
