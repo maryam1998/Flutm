@@ -9,18 +9,28 @@ import 'peers_service.dart';
 import 'two_paths_data.dart';
 
 /// جدولِ هدف (دو ستون) + کارهای شاخه‌ای، هر کدام با تقویمِ خودش.
-const _key = 'two_paths_table_v2'; // فقط فهرست‌های ویرایش‌شده
+const _key = 'two_paths_table_v3'; // فقط جدول‌های ویرایش‌شده
+const _oldKey = 'two_paths_table_v2';
 
-typedef Sides = ({List<String> act, List<String> no});
+typedef Sides = ({List<String> dims, List<String> act, List<String> no});
 
-/// متنِ «اگر اقدام کنم» برای هر هدف: [آزادی، کرامت، مالی، آینده، مهارت]
+/// بُعدهای زندگی (سطرهای جدول)
+const _dims = [
+  'آزادی و محل زندگی',
+  'کرامت و احترام',
+  'استقلال مالی',
+  'آینده و خانواده',
+  'کار و مهارت',
+];
+
+/// متنِ «اگر اقدام کنم» برای هر هدف، به ترتیبِ _dims
 const Map<String, List<String>> _act = {
   'مهاجرت': [
-    'امکانِ رفتن و استقلال از محیطِ فعلی',
-    'دیده‌شدن به‌عنوانِ یک حرفه‌ای',
-    'درآمدِ ارزی و وابستگیِ کمتر',
-    'ساختنِ زندگیِ مستقل، پیش از دیر شدن',
-    'نمونه‌کار و مصاحبه‌ی بین‌المللی',
+    'امکان رفتن، استقلال از محیط فعلی',
+    'نبودن در معرض تحقیر روزانه، دیده‌شدن به عنوان حرفه‌ای',
+    'درآمد ارزی/شغل بهتر، وابستگی کمتر',
+    'ساختن زندگی مستقل قبل از دیر شدن',
+    'برنامه‌نویسی + زبان = پورتفولیو و مصاحبه‌ی بین‌المللی',
   ],
   'شغل بهتر': [
     'حقِ انتخابِ محلِ کار و زندگی',
@@ -45,58 +55,71 @@ const Map<String, List<String>> _act = {
   ],
 };
 
-Sides _defaults(TwoPathsProfile p) {
-  final act = _act[p.goal] ??
-      [
-        'آزادیِ بیشتر در مسیرِ «${p.goal}»',
-        'احساسِ توانمندی و دیده‌شدن',
-        'فرصت‌های مالیِ تازه',
-        'آینده‌ای که خودت ساخته‌ای',
-      ];
-  bool has(String f) => p.fears.contains(f);
-  final no = [
-    has('ماندن در همین وضعیت')
-        ? 'ماندن در همین وضعیت'
-        : 'همین محیط و همین محدودیت‌ها',
-    if (has('تحقیر')) 'ادامه‌ی همان تحقیرها',
-    if (has('بی‌پولی')) 'بی‌پولی و فشارِ مالی',
-    if (has('وابستگی')) 'ادامه‌ی وابستگی',
-    // ترس‌های دست‌نویس با همان کلماتِ کاربر
-    for (final f in p.fears)
-      if (!kFearOptions.contains(f)) f,
-    'از دست رفتنِ فرصت‌ها با گذشتِ زمان',
+Sides _defaults(TwoPathsProfile p, String goal) {
+  final dims = [..._dims];
+  final act = [
+    ...?_act[goal],
+    if (!_act.containsKey(goal)) ...[
+      'آزادیِ بیشتر در مسیرِ «$goal»',
+      'احساسِ توانمندی و دیده‌شدن',
+      'فرصت‌های مالیِ تازه',
+      'آینده‌ای که خودت ساخته‌ای',
+      'مهارت‌های تازه و نمونه‌کار',
+    ],
   ];
-  return (act: act, no: no);
+  final no = [
+    goal == 'مهاجرت'
+        ? 'موندن در همین وضعیت و همین اتاق'
+        : 'موندن در همین وضعیت',
+    'ادامه‌ی همان تحقیرها؛ حتی بیشتر به خاطر عقب‌افتادن',
+    'بی‌پولی و فشار مالی بیشتر',
+    'ترس از تنها ماندن و از دست دادن فرصت',
+    goal == 'مهاجرت'
+        ? 'فقط برنامه‌نویسیِ بدون خروجی بیرونی (فرار به منطقه راحتی)'
+        : 'تمرینِ بدون خروجی بیرونی (فرار به منطقه راحتی)',
+  ];
+  // ترس‌های دست‌نویس با همان کلماتِ کاربر
+  for (final f in p.fears) {
+    if (kFearOptions.contains(f)) continue;
+    dims.add('ترسِ خودت');
+    act.add('دور شدن از این ترس');
+    no.add(f);
+  }
+  return (dims: dims, act: act, no: no);
 }
 
-Future<Map<String, dynamic>> _stored() async {
+Future<Map<String, dynamic>> _stored([String key = _key]) async {
   final s = await AppPrefs.getInstance();
   try {
-    return jsonDecode(s.getString(_key) ?? '{}') as Map<String, dynamic>;
+    return jsonDecode(s.getString(key) ?? '{}') as Map<String, dynamic>;
   } catch (_) {
     return <String, dynamic>{};
   }
 }
 
-Future<Sides> loadSides(TwoPathsProfile p) async {
-  final e = (await _stored())[p.goal];
-  final d = _defaults(p);
-  List<String> pick(String k, List<String> def) => e is Map && e[k] is List
-      ? (e[k] as List).map((x) => x.toString()).toList()
-      : def;
-  return (act: pick('act', d.act), no: pick('no', d.no));
+Future<Sides> loadSides(TwoPathsProfile p, String goal) async {
+  final e = (await _stored())[goal];
+  final old = (await _stored(_oldKey))[goal];
+  final d = _defaults(p, goal);
+  List<String> pick(String k, List<String> def) {
+    var saved = e is Map ? e[k] : null;
+    // ویرایش‌های قبلی، فقط اگر با پنج سطرِ جدول جور باشند
+    if (saved == null && old is Map) {
+      final o = old[k];
+      if (o is List && o.length == _dims.length) saved = o;
+    }
+    return [
+      for (var i = 0; i < def.length; i++)
+        saved is List && i < saved.length ? saved[i].toString() : def[i],
+    ];
+  }
+
+  return (dims: d.dims, act: pick('act', d.act), no: pick('no', d.no));
 }
 
-/// lines == null یعنی برگشت به متنِ پیشنهادی
-Future<void> _saveSide(String goal, String side, List<String>? lines) async {
+Future<void> _saveSides(String goal, List<String> act, List<String> no) async {
   final all = await _stored();
-  final g = Map<String, dynamic>.from(all[goal] as Map? ?? {});
-  if (lines == null || lines.isEmpty) {
-    g.remove(side);
-  } else {
-    g[side] = lines;
-  }
-  all[goal] = g;
+  all[goal] = {'act': act, 'no': no};
   final s = await AppPrefs.getInstance();
   await s.setString(_key, jsonEncode(all));
 }
@@ -110,12 +133,13 @@ class FocusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = WebPalette.of(context);
+    final d = DateTime.now().day;
+    final goal = profile.goals[d % profile.goals.length];
     return FutureBuilder<Sides>(
-      future: loadSides(profile),
+      future: loadSides(profile, goal),
       builder: (context, snap) {
         final s = snap.data;
         if (s == null) return const SizedBox.shrink();
-        final d = DateTime.now().day;
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(14),
@@ -147,8 +171,13 @@ class ComparisonTable extends StatefulWidget {
 
 class _ComparisonTableState extends State<ComparisonTable> {
   Sides? _sides;
+  String? _picked; // هدفی که جدولش نمایش داده می‌شود
   Map<String, dynamic> _log = {};
   final _open = <String>{}; // تقویم‌های باز
+
+  String get _goal => widget.profile.goals.contains(_picked)
+      ? _picked!
+      : widget.profile.goal;
 
   @override
   void initState() {
@@ -163,9 +192,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
   }
 
   Future<void> _load() async {
-    final sides = await loadSides(widget.profile);
+    final goal = _goal;
+    final sides = await loadSides(widget.profile, goal);
     final log = await TwoPathsLog.load();
-    if (!mounted) return;
+    if (!mounted || goal != _goal) return;
     setState(() {
       _sides = sides;
       _log = log;
@@ -181,19 +211,34 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await PeersService.syncQuietly();
   }
 
-  Future<void> _editSide(String side, String title, List<String> lines) async {
-    var text = lines.join('\n');
+  Future<void> _editRow(int i) async {
+    final goal = _goal;
+    final sides = _sides!;
+    var act = sides.act[i];
+    var no = sides.no[i];
+    Widget field(String label, String value, void Function(String) onChanged) =>
+        TextFormField(
+          initialValue: value,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 200,
+          decoration: InputDecoration(labelText: label),
+          onChanged: onChanged,
+        );
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextFormField(
-          initialValue: text,
-          minLines: 4,
-          maxLines: 8,
-          maxLength: 600,
-          decoration: const InputDecoration(helperText: 'هر مورد در یک خط'),
-          onChanged: (v) => text = v,
+        title: Text(sides.dims[i]),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 6),
+              field('اگر اقدام کنم', act, (v) => act = v),
+              const SizedBox(height: 10),
+              field('اگر اقدام نکنم', no, (v) => no = v),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -208,23 +253,21 @@ class _ComparisonTableState extends State<ComparisonTable> {
       ),
     );
     if (result == null) return;
-    await _saveSide(
-        widget.profile.goal,
-        side,
-        result == 'reset'
-            ? null
-            : text
-                .split('\n')
-                .map((e) => e.trim())
-                .where((e) => e.isNotEmpty)
-                .toList());
+    if (result == 'reset') {
+      final d = _defaults(widget.profile, goal);
+      act = d.act[i];
+      no = d.no[i];
+    }
+    final acts = [...sides.act]..[i] = act.trim();
+    final nos = [...sides.no]..[i] = no.trim();
+    await _saveSides(goal, acts, nos);
     await _load();
   }
 
   Future<void> _setTasks(List<String> tasks) {
     final p = widget.profile;
     return widget.onProfile(TwoPathsProfile(
-      goal: p.goal,
+      goals: p.goals,
       fears: p.fears,
       liked: p.liked,
       needed: tasks,
@@ -259,43 +302,68 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await _setTasks([...widget.profile.needed, t]);
   }
 
-  Widget _column(WebPalette pal, String side, String title, Color color,
-          List<String> lines) =>
-      Expanded(
-        child: InkWell(
-          onTap: () => _editSide(side, title, lines),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-                color: color,
-                child: Text(title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w900)),
-              ),
-              for (final l in lines)
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    border: Border(
-                        bottom: BorderSide(
-                            color: color.withValues(alpha: 0.3))),
-                  ),
-                  child: Text(l,
-                      style: TextStyle(
-                          fontSize: 13, height: 1.6, color: pal.textMain)),
-                ),
-              Padding(
-                padding: const EdgeInsets.all(6),
-                child: Icon(Icons.edit_outlined, size: 16, color: color),
-              ),
-            ],
-          ),
+  Widget _twoCells(Widget act, Widget no, Color divider) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: act),
+            Container(width: 2, color: divider),
+            Expanded(child: no),
+          ],
         ),
       );
+
+  Widget _table(WebPalette pal, Sides sides) {
+    Widget head(String title, Color color) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          color: color,
+          child: Text('$title\n(۶ تا ۱۲ ماه بعد)',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Colors.white,
+                  height: 1.6,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900)),
+        );
+    Widget cell(String text) => Padding(
+          padding: const EdgeInsets.all(10),
+          child: Text(text,
+              style:
+                  TextStyle(fontSize: 13, height: 1.6, color: pal.textMain)),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _twoCells(head('اگر اقدام کنم', _move), head('اگر اقدام نکنم', _stay),
+            pal.textDim),
+        for (var i = 0; i < sides.dims.length; i++)
+          InkWell(
+            onTap: () => _editRow(i),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+                  color: pal.textDim.withValues(alpha: 0.12),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(sides.dims[i],
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: pal.textMain)),
+                    ),
+                    Icon(Icons.edit_outlined, size: 14, color: pal.textDim),
+                  ]),
+                ),
+                _twoCells(cell(sides.act[i]), cell(sides.no[i]), pal.textDim),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _dayBox(WebPalette pal, String task, DateTime d) {
     final now = DateTime.now();
@@ -402,7 +470,26 @@ class _ComparisonTableState extends State<ComparisonTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('هدف: ${widget.profile.goal}',
+        if (widget.profile.goals.length > 1)
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              for (final g in widget.profile.goals)
+                ChoiceChip(
+                  label: Text(g),
+                  selected: g == _goal,
+                  onSelected: (_) {
+                    setState(() {
+                      _picked = g;
+                      _sides = null;
+                    });
+                    _load();
+                  },
+                ),
+            ],
+          ),
+        Text('هدف: $_goal',
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontSize: 20,
@@ -415,16 +502,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: pal.panelBorder)),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _column(pal, 'act', 'اگر اقدام کنم', _move, sides.act),
-                Container(width: 2, color: pal.textDim),
-                _column(pal, 'no', 'اگر اقدام نکنم', _stay, sides.no),
-              ],
-            ),
-          ),
+          child: _table(pal, sides),
         ),
         const SizedBox(height: 16),
         Align(

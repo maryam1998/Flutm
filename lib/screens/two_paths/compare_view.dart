@@ -107,7 +107,7 @@ class _CompareViewState extends State<CompareView> {
           ),
         );
 
-    final doors = doorsFor(p.goal);
+    final doors = {for (final g in p.goals) ...doorsFor(g)}.toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

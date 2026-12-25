@@ -5,7 +5,7 @@ import '../../services/app_prefs.dart';
 /// پاسخ‌های «تنظیم اولیه»ی طرحِ دو مسیر.
 class TwoPathsProfile {
   const TwoPathsProfile({
-    required this.goal,
+    required this.goals,
     required this.fears,
     required this.liked,
     required this.needed,
@@ -13,7 +13,10 @@ class TwoPathsProfile {
     required this.createdAt,
   });
 
-  final String goal;
+  final List<String> goals;
+
+  /// هدفِ اول (هدفِ اصلی)
+  String get goal => goals.first;
   final List<String> fears, liked, needed;
   final int minutes;
   final int createdAt;
@@ -25,6 +28,7 @@ class TwoPathsProfile {
 
   Map<String, Object> toJson() => {
         'goal': goal,
+        'goals': goals,
         'fears': fears,
         'liked': liked,
         'needed': needed,
@@ -38,8 +42,10 @@ class TwoPathsProfile {
     if (raw == null) return null;
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
+      // ذخیره‌های قبلی فقط یک «goal» دارند
+      final goals = _list(j['goals']);
       return TwoPathsProfile(
-        goal: j['goal'].toString(),
+        goals: goals.isNotEmpty ? goals : [j['goal'].toString()],
         fears: _list(j['fears']),
         liked: _list(j['liked']),
         needed: _list(j['needed']),

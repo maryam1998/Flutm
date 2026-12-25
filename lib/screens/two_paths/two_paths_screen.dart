@@ -22,7 +22,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   bool _editing = false;
   int _view = 2; // ۰ امروز، ۱ مقایسه، ۲ جدول مقایسه
 
-  String _goal = '';
+  final _goals = <String>{};
   final _fears = <String>{};
   final _liked = <String>{};
   final _needed = <String>{};
@@ -46,7 +46,9 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   void _edit() {
     final p = _profile!;
     setState(() {
-      _goal = p.goal;
+      _goals
+        ..clear()
+        ..addAll(p.goals);
       _fears
         ..clear()
         ..addAll(p.fears);
@@ -62,11 +64,11 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   }
 
   bool get _ready =>
-      _goal.isNotEmpty && _fears.isNotEmpty && _needed.isNotEmpty;
+      _goals.isNotEmpty && _fears.isNotEmpty && _needed.isNotEmpty;
 
   Future<void> _save() async {
     final p = TwoPathsProfile(
-      goal: _goal,
+      goals: _goals.toList(),
       fears: _fears.toList(),
       liked: _liked.toList(),
       needed: _needed.toList(),
@@ -229,8 +231,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
       (o) => s.contains(o) ? s.remove(o) : s.add(o);
 
   List<Widget> _formItems(WebPalette pal) => [
-        _question(pal, '۱. هدف بزرگت چیست؟', kGoalOptions,
-            {if (_goal.isNotEmpty) _goal}, (o) => _goal = o),
+        _question(pal, '۱. هدف‌های بزرگت چیست؟ (می‌توانی چندتا انتخاب کنی)',
+            kGoalOptions, _goals, _multi(_goals)),
         _question(pal, '۲. از چه وضعیتی می‌ترسی؟', kFearOptions, _fears,
             _multi(_fears)),
         _question(pal, '۳. چه کارهایی را دوست داری؟', kLikedOptions, _liked,

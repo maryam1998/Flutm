@@ -239,7 +239,7 @@ class _TodayViewState extends State<TodayView> {
           _card(pal, move, [
             Text('اگر امروز انجام بدی', style: title),
             Text(
-                'مجموعِ تمرینت ${faNum(total + widget.profile.minutes)} دقیقه می‌شود و یک قدم به «${widget.profile.goal}» نزدیک‌تر می‌شوی.',
+                'مجموعِ تمرینت ${faNum(total + widget.profile.minutes)} دقیقه می‌شود و یک قدم به «${widget.profile.goals.join('» و «')}» نزدیک‌تر می‌شوی.',
                 style: body),
           ]),
           _card(pal, stay, [
