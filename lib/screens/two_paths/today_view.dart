@@ -26,6 +26,7 @@ class _TodayViewState extends State<TodayView> {
   int _idea = 0; // «پیشنهادِ دیگر»
   Timer? _tick;
   bool _flashing = false; // جلوی دو بار باز شدنِ فلش
+  bool _rewarding = false;
 
   int get _target => widget.profile.minutes * 60;
   int get _elapsed => _start == null
@@ -121,7 +122,17 @@ class _TodayViewState extends State<TodayView> {
   Future<void> _done([String? picked]) async {
     final task = picked ?? _runningTask;
     if (_start != null && task == _runningTask) await _stopTimer();
-    await _mark(task, widget.profile.minutes);
+    if (_rewarding) return;
+    _rewarding = true;
+    try {
+      // پاداشِ تصویری فقط برای اولین تمرینِ کامل‌شده‌ی امروز
+      final log = await TwoPathsLog.load();
+      final first = TwoPathsLog.tasksOf(log[TwoPathsLog.dayKey()]).isEmpty;
+      await _mark(task, widget.profile.minutes);
+      if (first && mounted) await showActionReward(context, widget.profile);
+    } finally {
+      _rewarding = false;
+    }
   }
 
   /// همیشه از نسخه‌ی تازه‌ی ثبت‌ها (تقویمِ جدول هم آن را تغییر می‌دهد)

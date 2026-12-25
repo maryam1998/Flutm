@@ -31,6 +31,7 @@ import '../widgets/backup_section.dart';
 import '../models/motivation_item.dart';
 import '../state/motivation_store.dart';
 import '../services/quiet_snack.dart';
+import 'two_paths/decision_flash.dart';
 
 // پالت دقیقِ Maghz (html[data-theme="light"] در css/base-and-map.css)
 const _kSheet = Color.fromRGBO(246, 247, 251, 0.98); // کفِ پنجره
@@ -361,6 +362,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                     _linkedTabsCard(),
                     _friendsNameCard(),
                     _remindersCard(),
+                    const FlashSettingsCard(),
                     _backgroundCard(),
                     _foregroundCard(),
                     _motivationCard(),

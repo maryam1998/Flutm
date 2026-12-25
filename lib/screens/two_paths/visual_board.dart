@@ -89,6 +89,204 @@ String mirrorDefaultScene(String dim, bool act) {
   return '$_scene${(match.isEmpty ? side.first : match.first).id}';
 }
 
+/// value = null یعنی حذف
+Future<void> _setImage(String goal, String slot, String? value) async {
+  final all = await _readImages();
+  final g = <String, dynamic>{
+    if (all[goal] is Map) ...all[goal] as Map,
+  };
+  final old = g[slot];
+  if (value == null) {
+    g.remove(slot);
+  } else {
+    g[slot] = value;
+  }
+  all[goal] = g;
+  final s = await AppPrefs.getInstance();
+  await s.setString(_imagesKey, jsonEncode(all));
+  if (old is String && old != value && MediaBlob.isRef(old)) {
+    await MediaBlob.delete(old);
+  }
+}
+
+Future<void> _pick(BuildContext context, String goal, String slot,
+    ImageSource source) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final f = await ImagePicker().pickImage(
+        source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    final png = bytes.length > 1 && bytes[0] == 0x89 && bytes[1] == 0x50;
+    final ref = await MediaBlob.saveBytes(bytes,
+        name: png ? 'mirror.png' : 'mirror.jpg',
+        mime: png ? 'image/png' : 'image/jpeg');
+    await _setImage(goal, slot, ref);
+  } catch (e) {
+    debugPrint('mirror pick failed: $e');
+    messenger.showSnackBar(const SnackBar(content: Text('عکس اضافه نشد')));
+  }
+}
+
+/// منوی عکسِ یک قاب: گالری، دوربین، کتابخانه، پرامپت، حذف.
+/// بعد از برگشت، تصویرها را دوباره بخوان (اگر چیزی عوض نشده باشد هم بی‌ضرر است).
+Future<void> editMirrorImage(
+  BuildContext context, {
+  required String goal,
+  required String slot,
+  required String dim,
+  required String text,
+  required bool act,
+}) async {
+  final canCamera = kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+  final has = (await loadMirrorImages(goal))[slot] != null;
+  if (!context.mounted) return;
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    builder: (ctx) {
+      Widget item(String id, IconData icon, String title) => ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            onTap: () => Navigator.pop(ctx, id),
+          );
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              item('gallery', Icons.photo_library_outlined, 'آپلود از گالری'),
+              if (canCamera)
+                item('camera', Icons.photo_camera_outlined, 'گرفتن با دوربین'),
+              item('library', Icons.collections_outlined,
+                  'انتخاب از کتابخانه‌ی آماده'),
+              item('prompt', Icons.auto_awesome_outlined,
+                  'ساخت تصویر با پرامپت'),
+              if (has) item('delete', Icons.delete_outline, 'حذف تصویر'),
+            ]),
+          ),
+        ),
+      );
+    },
+  );
+  if (!context.mounted || choice == null) return;
+  switch (choice) {
+    case 'gallery':
+      await _pick(context, goal, slot, ImageSource.gallery);
+    case 'camera':
+      await _pick(context, goal, slot, ImageSource.camera);
+    case 'library':
+      await _library(context, goal, slot, dim, act);
+    case 'prompt':
+      await _prompt(context, goal, slot, dim, text, act);
+    case 'delete':
+      await _setImage(goal, slot, null);
+  }
+}
+
+Future<void> _library(BuildContext context, String goal, String slot,
+    String dim, bool act) async {
+  // تصویرهای همین بُعد اول می‌آیند
+  final side = kVisualScenes.where((s) => s.act == act);
+  final list = [
+    ...side.where((s) => s.dim == dim),
+    ...side.where((s) => s.dim != dim),
+  ];
+  final id = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.65,
+          child: GridView.count(
+            crossAxisCount: 2,
+            padding: const EdgeInsets.all(12),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.1,
+            children: [
+              for (final s in list)
+                InkWell(
+                  onTap: () => Navigator.pop(ctx, s.id),
+                  child: Column(children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SvgPicture.string(s.svg,
+                            width: double.infinity, fit: BoxFit.cover),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(s.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12)),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  if (id != null) await _setImage(goal, slot, '$_scene$id');
+}
+
+Future<void> _prompt(BuildContext context, String goal, String slot,
+    String dim, String text, bool act) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final scenes = _promptScenes[dim];
+  final scene = scenes == null
+      ? (act
+          ? 'a person feeling free and relieved, warm light'
+          : 'a person facing their fear alone, muted light')
+      : (act ? scenes.$1 : scenes.$2);
+  final prompt =
+      'Photorealistic emotional photograph, 4:3, no text in image: $scene. '
+      'Personal context (Persian): $text';
+  final upload = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text('ساخت تصویر با پرامپت'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+                'پرامپت را کپی کن، در ابزارِ ساختِ تصویر عکس بساز و بعد همین‌جا آپلودش کن.'),
+            const SizedBox(height: 10),
+            SelectableText(prompt, textDirection: TextDirection.ltr),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: prompt));
+              messenger.showSnackBar(
+                  const SnackBar(content: Text('پرامپت کپی شد')));
+            },
+            child: const Text('کپی'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('آپلود عکس'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (upload == true && context.mounted) {
+    await _pick(context, goal, slot, ImageSource.gallery);
+  }
+}
+
 class VisualRows extends StatefulWidget {
   const VisualRows({
     super.key,
@@ -129,201 +327,27 @@ class _VisualRowsState extends State<VisualRows> {
   Future<void> _load() async {
     final images = await loadMirrorImages(widget.goal);
     for (final v in images.values) {
-      if (MediaBlob.isRef(v)) _bytes[v] = await MediaBlob.readBytes(v);
+      if (MediaBlob.isRef(v) && _bytes[v] == null) {
+        _bytes[v] = await MediaBlob.readBytes(v);
+      }
     }
     if (mounted) setState(() => _images = images);
   }
 
-  /// value = null یعنی حذف
-  Future<void> _set(String slot, String? value) async {
-    final all = await _readImages();
-    final g = <String, dynamic>{
-      if (all[widget.goal] is Map) ...all[widget.goal] as Map,
-    };
-    final old = g[slot];
-    if (value == null) {
-      g.remove(slot);
-    } else {
-      g[slot] = value;
-    }
-    all[widget.goal] = g;
-    final s = await AppPrefs.getInstance();
-    await s.setString(_imagesKey, jsonEncode(all));
-    if (old is String && old != value && MediaBlob.isRef(old)) {
-      await MediaBlob.delete(old);
-    }
-    if (mounted) {
-      setState(() => _images = {for (final e in g.entries) e.key: '${e.value}'});
-    }
-  }
-
-  Future<void> _pick(String slot, ImageSource source) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final f = await ImagePicker().pickImage(
-          source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
-      if (f == null) return;
-      final bytes = await f.readAsBytes();
-      final png = bytes.length > 1 && bytes[0] == 0x89 && bytes[1] == 0x50;
-      final ref = await MediaBlob.saveBytes(bytes,
-          name: png ? 'mirror.png' : 'mirror.jpg',
-          mime: png ? 'image/png' : 'image/jpeg');
-      _bytes[ref] = bytes;
-      await _set(slot, ref);
-    } catch (e) {
-      debugPrint('VisualRows pick failed: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('عکس اضافه نشد')));
-    }
-  }
-
-  Future<void> _menu(int i, bool act, String slot) async {
-    final canCamera = kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    final has = _images[slot] != null;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) {
-        Widget item(String id, IconData icon, String title) => ListTile(
-              leading: Icon(icon),
-              title: Text(title),
-              onTap: () => Navigator.pop(ctx, id),
-            );
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: SafeArea(
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                item('gallery', Icons.photo_library_outlined, 'آپلود از گالری'),
-                if (canCamera)
-                  item('camera', Icons.photo_camera_outlined, 'گرفتن با دوربین'),
-                item('library', Icons.collections_outlined,
-                    'انتخاب از کتابخانه‌ی آماده'),
-                item('prompt', Icons.auto_awesome_outlined,
-                    'ساخت تصویر با پرامپت'),
-                if (has) item('delete', Icons.delete_outline, 'حذف تصویر'),
-              ]),
-            ),
-          ),
-        );
-      },
-    );
-    if (!mounted || choice == null) return;
-    switch (choice) {
-      case 'gallery':
-        await _pick(slot, ImageSource.gallery);
-      case 'camera':
-        await _pick(slot, ImageSource.camera);
-      case 'library':
-        await _library(i, act, slot);
-      case 'prompt':
-        await _prompt(i, act, slot);
-      case 'delete':
-        await _set(slot, null);
-    }
-  }
-
-  Future<void> _library(int i, bool act, String slot) async {
-    final dim = widget.dims[i];
-    // تصویرهای همین بُعد اول می‌آیند
-    final side = kVisualScenes.where((s) => s.act == act);
-    final list = [
-      ...side.where((s) => s.dim == dim),
-      ...side.where((s) => s.dim != dim),
-    ];
-    final id = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.65,
-            child: GridView.count(
-              crossAxisCount: 2,
-              padding: const EdgeInsets.all(12),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.1,
-              children: [
-                for (final s in list)
-                  InkWell(
-                    onTap: () => Navigator.pop(ctx, s.id),
-                    child: Column(children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SvgPicture.string(s.svg,
-                              width: double.infinity, fit: BoxFit.cover),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(s.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12)),
-                    ]),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (id != null && mounted) await _set(slot, '$_scene$id');
-  }
-
-  Future<void> _prompt(int i, bool act, String slot) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final text = act ? widget.act[i] : widget.no[i];
-    final scenes = _promptScenes[widget.dims[i]];
-    final scene = scenes == null
-        ? (act
-            ? 'a person feeling free and relieved, warm light'
-            : 'a person facing their fear alone, muted light')
-        : (act ? scenes.$1 : scenes.$2);
-    final prompt =
-        'Photorealistic emotional photograph, 4:3, no text in image: $scene. '
-        'Personal context (Persian): $text';
-    final upload = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('ساخت تصویر با پرامپت'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text(
-                  'پرامپت را کپی کن، در ابزارِ ساختِ تصویر عکس بساز و بعد همین‌جا آپلودش کن.'),
-              const SizedBox(height: 10),
-              SelectableText(prompt, textDirection: TextDirection.ltr),
-            ]),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: prompt));
-                messenger.showSnackBar(
-                    const SnackBar(content: Text('پرامپت کپی شد')));
-              },
-              child: const Text('کپی'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('آپلود عکس'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('بستن'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (upload == true && mounted) await _pick(slot, ImageSource.gallery);
-  }
-
   String _slot(int i, bool act) => '${widget.rowKeys[i]}|${act ? 'act' : 'no'}';
+
+  Future<void> _menu(int i, bool act) async {
+    await editMirrorImage(context,
+        goal: widget.goal,
+        slot: _slot(i, act),
+        dim: widget.dims[i],
+        text: act ? widget.act[i] : widget.no[i],
+        act: act);
+    if (mounted) await _load();
+  }
+
+  Widget _editButton(int i, bool act) => MirrorEditButton(
+      empty: _images[_slot(i, act)] == null, onTap: () => _menu(i, act));
 
   static const _move = Color(0xFF178A7C);
   static const _stay = Color(0xFF8C5A43);
@@ -379,9 +403,13 @@ class _VisualRowsState extends State<VisualRows> {
             aspectRatio: 4 / 3,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _menu(i, act, _slot(i, act)),
+              onTap: () => _menu(i, act),
               child: Stack(fit: StackFit.expand, children: [
                 _side(i, act),
+                Align(
+                  alignment: act ? Alignment.topRight : Alignment.topLeft,
+                  child: _editButton(i, act),
+                ),
                 Align(
                   alignment:
                       act ? Alignment.bottomRight : Alignment.bottomLeft,
@@ -421,7 +449,7 @@ class _VisualRowsState extends State<VisualRows> {
         final p = _split[i] ?? 0.5;
         void move(Offset at) =>
             setState(() => _split[i] = (at.dx / w).clamp(0.0, 1.0).toDouble());
-        return GestureDetector(
+        final curtain = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => move(d.localPosition),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
@@ -458,6 +486,11 @@ class _VisualRowsState extends State<VisualRows> {
             ),
           ]),
         );
+        return Stack(fit: StackFit.expand, children: [
+          curtain,
+          Positioned(top: 0, right: 0, child: _editButton(i, true)),
+          Positioned(top: 0, left: 0, child: _editButton(i, false)),
+        ]);
       }),
     );
   }
@@ -500,23 +533,6 @@ class _VisualRowsState extends State<VisualRows> {
             ),
           ),
           _curtain ? _curtainView(pal, i) : _versus(pal, i),
-          if (_curtain)
-            Row(
-              textDirection: TextDirection.ltr,
-              children: [
-                for (final act in const [false, true])
-                  Expanded(
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                          foregroundColor: act ? _move : _stay),
-                      onPressed: () => _menu(i, act, _slot(i, act)),
-                      icon: const Icon(Icons.add_photo_alternate_outlined,
-                          size: 18),
-                      label: Text(act ? 'عکسِ اقدام' : 'عکسِ رکود'),
-                    ),
-                  ),
-              ],
-            ),
           if (widget.showText)
             Row(
               textDirection: TextDirection.ltr,
@@ -554,6 +570,24 @@ class _VisualRowsState extends State<VisualRows> {
       ),
     );
   }
+}
+
+/// دکمه‌ی کوچکِ دوربین/ویرایش روی هر تصویر
+class MirrorEditButton extends StatelessWidget {
+  const MirrorEditButton({super.key, required this.empty, required this.onTap});
+  final bool empty;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: empty ? 'افزودنِ عکسِ خودت' : 'تغییرِ عکس',
+        onPressed: onTap,
+        iconSize: 16,
+        visualDensity: VisualDensity.compact,
+        style: IconButton.styleFrom(
+            backgroundColor: Colors.black54, foregroundColor: Colors.white),
+        icon: Icon(empty ? Icons.add_a_photo_outlined : Icons.edit),
+      );
 }
 
 /// بخشِ چپِ تصویر (برای پرده)
