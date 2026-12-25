@@ -101,10 +101,11 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اهداف و محرک‌ها'
-              : const ['امروز', 'مقایسه', 'آینه‌ی تصمیم: جدول مقایسه'][_view]),
+              : const ['خانه', 'پیشرفت', 'آینه‌ی تصمیم: جدول مقایسه'][_view]),
           actions: [
-            IconButton(
-              tooltip: 'تنظیمات',
+            if (!_loading && _profile == null)
+              IconButton(
+                tooltip: 'تنظیمات',
               icon: const Icon(Icons.settings),
               onPressed: () => showSettingsSheet(context),
             ),
@@ -112,39 +113,105 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
-                children: form
-                    ? _formItems(pal)
-                    : [
-                        Center(
-                          child: SegmentedButton<int>(
-                            segments: const [
-                              ButtonSegment(value: 2, label: Text('جدول')),
-                              ButtonSegment(value: 0, label: Text('امروز')),
-                              ButtonSegment(value: 1, label: Text('مقایسه')),
+            : Column(
+                children: [
+                  if (_profile != null) _tabs(pal, form ? 2 : _tabOfView),
+                  Expanded(
+                    child: ListView(
+                      // هر تب از بالای صفحه شروع شود
+                      key: ValueKey(form ? -1 : _view),
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
+                      children: form
+                          ? _formItems(pal)
+                          : [
+                              // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
+                              if (_view == 0) TodayView(profile: _profile!),
+                              if (_view == 1) CompareView(profile: _profile!),
+                              if (_view == 2) ...[
+                                ComparisonTable(
+                                    profile: _profile!, onProfile: _setProfile),
+                                OutlinedButton.icon(
+                                  onPressed: _edit,
+                                  icon: const Icon(Icons.edit_outlined, size: 18),
+                                  label: const Text('ویرایش پاسخ‌ها'),
+                                ),
+                              ],
                             ],
-                            showSelectedIcon: false,
-                            selected: {_view},
-                            onSelectionChanged: (v) =>
-                                setState(() => _view = v.first),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
-                        if (_view == 0) TodayView(profile: _profile!),
-                        if (_view == 1) CompareView(profile: _profile!),
-                        if (_view == 2) ...[
-                          ComparisonTable(
-                              profile: _profile!, onProfile: _setProfile),
-                          OutlinedButton.icon(
-                            onPressed: _edit,
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('ویرایش پاسخ‌ها'),
-                          ),
-                        ],
-                      ],
+                    ),
+                  ),
+                ],
               ),
+      ),
+    );
+  }
+
+  /// شماره‌ی تبِ هر نما (۰ امروز، ۱ مقایسه، ۲ جدول)
+  int get _tabOfView => const [0, 3, 1][_view];
+
+  Future<void> _openTab(int tab) async {
+    if (tab == 4) {
+      showSettingsSheet(context);
+      return;
+    }
+    if (tab == 2) {
+      if (!_editing) _edit();
+      return;
+    }
+    // هنگامِ خروج از «اهداف»، پاسخ‌های کامل ذخیره می‌شوند
+    if (_editing && _ready) await _save();
+    if (!mounted) return;
+    setState(() {
+      _editing = false;
+      _view = const [0, 2, 0, 1][tab];
+    });
+  }
+
+  Widget _tabs(WebPalette pal, int active) {
+    const items = [
+      (Icons.home_outlined, 'خانه'),
+      (Icons.compare_arrows, 'آینه تصمیم'),
+      (Icons.track_changes, 'اهداف'),
+      (Icons.bar_chart, 'پیشرفت'),
+      (Icons.settings_outlined, 'تنظیمات'),
+    ];
+    const on = Color(0xFF178A7C);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      decoration: BoxDecoration(
+        color: pal.panelBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: pal.panelBorder),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _openTab(i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(children: [
+                      Icon(items[i].$1,
+                          size: 22, color: i == active ? on : pal.textDim),
+                      const SizedBox(height: 2),
+                      Text(items[i].$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: i == active
+                                  ? FontWeight.w900
+                                  : FontWeight.w500,
+                              color: i == active ? on : pal.textDim)),
+                    ]),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
