@@ -876,15 +876,20 @@ class _VisualRowsState extends State<VisualRows> {
     });
   }
 
-  /// رها کردنِ پرده در یکی از دو لبه، قاب را به «کنار هم» برمی‌گرداند
+  /// رها کردنِ پرده نزدیکِ لبه، آن را تا آخر می‌برد و همان‌جا نگه می‌دارد؛
+  /// برگرداندنش به وسط، قاب را به حالتِ اولش برمی‌گرداند
   void _endCurtain(String key) {
-    final v = _split[key] ?? 0.5;
-    if (v > 0.05 && v < 0.95) return;
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _curtains.remove(key);
-      _split.remove(key);
-    });
+    final v = _split[key];
+    if (v == null) return;
+    if ((v - 0.5).abs() <= 0.05) {
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _curtains.remove(key);
+        _split.remove(key);
+      });
+    } else if (v <= 0.05 || v >= 0.95) {
+      setState(() => _split[key] = v < 0.5 ? 0.0 : 1.0);
+    }
   }
 
   /// قابِ عکس + دایره‌ی وسط؛ کشیدنِ VS پرده را فعال می‌کند
@@ -957,6 +962,7 @@ class _VisualRowsState extends State<VisualRows> {
           onHorizontalDragStart: (_) => HapticFeedback.lightImpact(),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
           onHorizontalDragEnd: (_) => _endCurtain('$i#$n'),
+          onHorizontalDragCancel: () => _endCurtain('$i#$n'),
           child: Stack(fit: StackFit.expand, children: [
             _side(i, true, n, plus: const Alignment(0.5, 0)),
             ClipRect(
@@ -964,10 +970,11 @@ class _VisualRowsState extends State<VisualRows> {
               child: _side(i, false, n, plus: const Alignment(-0.5, 0)),
             ),
             const _Scrim(),
-            Align(
-              alignment: Alignment.bottomRight,
-              child: _badge('مسیر اقدام', _move),
-            ),
+            if (p < 0.7)
+              Align(
+                alignment: Alignment.bottomRight,
+                child: _badge('مسیر اقدام', _move),
+              ),
             if (p > 0.3)
               Align(
                 alignment: Alignment.bottomLeft,
