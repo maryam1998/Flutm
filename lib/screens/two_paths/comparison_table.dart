@@ -324,13 +324,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: act),
-            Container(width: 2, color: divider),
+            Container(width: 1, color: divider),
             Expanded(child: no),
           ],
         ),
       );
 
   Widget _table(WebPalette pal, String goal, Sides sides) {
+    final line = pal.textDim.withValues(alpha: 0.25);
     Widget head(String title, Color color) => Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           color: color,
@@ -339,43 +340,31 @@ class _ComparisonTableState extends State<ComparisonTable> {
               style: const TextStyle(
                   color: Colors.white,
                   height: 1.6,
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w900)),
         );
     Widget cell(String text) => Padding(
-          padding: const EdgeInsets.all(10),
-          child: Text(text,
-              style:
-                  TextStyle(fontSize: 13, height: 1.6, color: pal.textMain)),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          child: Center(
+            child: Text(text,
+                textAlign: TextAlign.center,
+                style:
+                    TextStyle(fontSize: 13, height: 1.6, color: pal.textMain)),
+          ),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _twoCells(head('اگر اقدام کنم', _move), head('اگر اقدام نکنم', _stay),
-            pal.textDim),
+        _twoCells(head('🌱 اگر اقدام کنم', _move),
+            head('⚠️ اگر اقدام نکنم', _stay), line),
         for (var i = 0; i < sides.dims.length; i++)
           InkWell(
             onTap: () => _editRow(goal, i),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                  color: pal.textDim.withValues(alpha: 0.12),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(sides.dims[i],
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: pal.textMain)),
-                    ),
-                    Icon(Icons.edit_outlined, size: 14, color: pal.textDim),
-                  ]),
-                ),
-                _twoCells(cell(sides.act[i]), cell(sides.no[i]), pal.textDim),
-              ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: line))),
+              child: _twoCells(cell('${sides.act[i]}\n(${sides.dims[i]})'),
+                  cell(sides.no[i]), line),
             ),
           ),
       ],
@@ -403,7 +392,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 padding: const EdgeInsets.all(14),
                 child: Row(children: [
                   Expanded(
-                    child: Text('هدف: $goal',
+                    child: Text(
+                        'هدف: $goal${goal.contains('مهاجرت') ? ' ✈️' : ''}',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w900,
@@ -440,7 +431,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
         child: InkWell(
           onTap: active ? () => _toggle(task, d) : null,
           child: Container(
-            height: 40,
+            height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: done ? _move : Colors.transparent,
@@ -452,7 +443,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                       : pal.textDim.withValues(alpha: active ? 0.6 : 0.2)),
             ),
             child: done
-                ? const Icon(Icons.check, size: 20, color: Colors.white)
+                ? const Icon(Icons.check, size: 16, color: Colors.white)
                 : Text(faNum(j.jd),
                     style: TextStyle(
                         fontSize: 12,
@@ -464,6 +455,21 @@ class _ComparisonTableState extends State<ComparisonTable> {
     );
   }
 
+  static String _emoji(String task) {
+    const map = {
+      'زبان': '🗣️',
+      'مدرک': '🎓',
+      'ایمیل': '✉️',
+      'ورزش': '🏃',
+      'نمونه': '💼',
+      'مطالعه': '📚',
+    };
+    for (final e in map.entries) {
+      if (task.contains(e.key)) return ' ${e.value}';
+    }
+    return '';
+  }
+
   Widget _taskCard(WebPalette pal, String task) {
     final now = DateTime.now();
     // هفته از شنبه
@@ -472,25 +478,22 @@ class _ComparisonTableState extends State<ComparisonTable> {
     final count = _log.values
         .where((v) => TwoPathsLog.tasksOf(v).containsKey(task))
         .length;
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 5),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: pal.panelBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: pal.panelBorder),
-      ),
+    final done =
+        TwoPathsLog.tasksOf(_log[TwoPathsLog.dayKey()]).containsKey(task);
+    final month = kJalaliMonths[toJalaali(now.year, now.month, now.day).jm - 1];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
             Expanded(
-              child: Text(task,
+              child: Text('$task${_emoji(task)}',
                   style: TextStyle(
-                      fontWeight: FontWeight.w800, color: pal.textMain)),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: pal.textMain)),
             ),
-            Text('${faNum(count)} روز',
-                style: TextStyle(fontSize: 12, color: pal.textDim)),
             if (widget.profile.needed.length > 1)
               IconButton(
                 tooltip: 'حذفِ کار',
@@ -500,19 +503,36 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     widget.profile.needed.where((t) => t != task).toList()),
               ),
           ]),
+          InkWell(
+            onTap: () => setState(
+                () => open ? _open.remove(task) : _open.add(task)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                  '${faNum(count)} روز پایبندی  |  📅 ${open ? 'بستنِ تقویم' : 'تقویم: $month'}',
+                  style: TextStyle(fontSize: 12, color: pal.textDim)),
+            ),
+          ),
           for (var w = open ? 4 : 0; w >= 0; w--)
             Row(children: [
               for (var i = 0; i < 7; i++)
                 _dayBox(pal, task,
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
-          TextButton.icon(
-            onPressed: () => setState(
-                () => open ? _open.remove(task) : _open.add(task)),
-            icon: const Icon(Icons.calendar_month, size: 16),
-            label: Text(open
-                ? 'بستنِ تقویم'
-                : 'تقویم · ${kJalaliMonths[toJalaali(now.year, now.month, now.day).jm - 1]}'),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                backgroundColor:
+                    (done ? _move : _stay).withValues(alpha: 0.12),
+                foregroundColor: done ? _move : _stay,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => _toggle(task, DateTime.now()),
+              child: Text(done
+                  ? '✓ امروز انجام شد'
+                  : '+${faNum(widget.profile.minutes)} دقیقه تمرین امروز'),
+            ),
           ),
         ],
       ),
@@ -538,34 +558,58 @@ class _ComparisonTableState extends State<ComparisonTable> {
           label: const Text('افزودنِ هدف'),
         ),
         const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerRight,
+        Directionality(
+          textDirection: TextDirection.rtl,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.only(bottom: 4),
             decoration: BoxDecoration(
-                color: _move, borderRadius: BorderRadius.circular(20)),
-            child: const Text('کارهایی که باید انجام بدهی',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w800)),
-          ),
-        ),
-        for (var i = 0; i < tasks.length; i++)
-          IntrinsicHeight(
-            child: Row(
+              color: pal.panelBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: pal.panelBorder),
+            ),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                    width: 26,
-                    child: CustomPaint(
-                        painter: _Branch(i == tasks.length - 1))),
-                Expanded(child: _taskCard(pal, tasks[i])),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                        color: _move,
+                        borderRadius: BorderRadius.circular(22)),
+                    child: const Text(
+                        'کارهایی که باید انجام بدهی (برای رسیدن به هدف)',
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                for (var i = 0; i < tasks.length; i++)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                            width: 30,
+                            child: CustomPaint(
+                                painter: _Branch(i == tasks.length - 1))),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 10),
+                            child: _taskCard(pal, tasks[i]),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                TextButton.icon(
+                  onPressed: _addTask,
+                  icon: const Icon(Icons.add),
+                  label: const Text('افزودنِ کار'),
+                ),
               ],
             ),
           ),
-        TextButton.icon(
-          onPressed: _addTask,
-          icon: const Icon(Icons.add),
-          label: const Text('افزودنِ کار'),
         ),
       ],
     );

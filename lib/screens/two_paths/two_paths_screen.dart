@@ -101,7 +101,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
-              : const ['امروز', 'مقایسه', 'جدول مقایسه'][_view]),
+              : const ['امروز', 'مقایسه', 'آینه‌ی تصمیم: جدول مقایسه'][_view]),
           actions: [
             IconButton(
               tooltip: 'تنظیمات',
