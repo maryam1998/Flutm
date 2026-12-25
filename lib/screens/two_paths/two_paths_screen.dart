@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../state/background_store.dart';
 import '../../theme/web_palette.dart';
 import '../settings_sheet.dart';
+import 'compare_view.dart';
 import 'today_view.dart';
 import 'two_paths_data.dart';
 
@@ -18,7 +19,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   TwoPathsProfile? _profile;
   bool _loading = true;
   bool _editing = false;
-  bool _showFutures = false; // false = امروز
+  int _view = 0; // ۰ امروز، ۱ مقایسه، ۲ دو آینده
 
   String _goal = '';
   final _fears = <String>{};
@@ -91,7 +92,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
-              : (_showFutures ? 'دو آینده' : 'امروز')),
+              : const ['امروز', 'مقایسه', 'دو آینده'][_view]),
           actions: [
             IconButton(
               tooltip: 'تنظیمات',
@@ -108,26 +109,28 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                     ? _formItems(pal)
                     : [
                         Center(
-                          child: SegmentedButton<bool>(
+                          child: SegmentedButton<int>(
                             segments: const [
-                              ButtonSegment(value: false, label: Text('امروز')),
-                              ButtonSegment(
-                                  value: true, label: Text('دو آینده')),
+                              ButtonSegment(value: 0, label: Text('امروز')),
+                              ButtonSegment(value: 1, label: Text('مقایسه')),
+                              ButtonSegment(value: 2, label: Text('دو آینده')),
                             ],
-                            selected: {_showFutures},
+                            showSelectedIcon: false,
+                            selected: {_view},
                             onSelectionChanged: (v) =>
-                                setState(() => _showFutures = v.first),
+                                setState(() => _view = v.first),
                           ),
                         ),
                         const SizedBox(height: 12),
                         // هر دو زنده می‌مانند تا تایمر با عوض‌کردنِ بخش قطع نشود
                         Offstage(
-                          offstage: _showFutures,
+                          offstage: _view != 0,
                           child: TodayView(
                               key: const ValueKey('today'),
                               profile: _profile!),
                         ),
-                        if (_showFutures) ..._futureItems(pal),
+                        if (_view == 1) CompareView(profile: _profile!),
+                        if (_view == 2) ..._futureItems(pal),
                       ],
               ),
       ),
