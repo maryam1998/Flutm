@@ -126,7 +126,10 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                           : [
                               // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
                               if (_view == 0) TodayView(profile: _profile!),
-                              if (_view == 1) CompareView(profile: _profile!),
+                              if (_view == 1)
+                                CompareView(
+                                    profile: _profile!,
+                                    onProfile: _setProfile),
                               if (_view == 2) ...[
                                 ComparisonTable(
                                     profile: _profile!, onProfile: _setProfile),

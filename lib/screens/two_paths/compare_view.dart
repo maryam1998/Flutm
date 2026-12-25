@@ -10,8 +10,10 @@ import 'two_paths_data.dart';
 
 /// مرحله‌ی ۳: فاصله از رکود، درهای فرصت، استریک، هزینه‌ی فرصت و «خودِ عقب‌مانده».
 class CompareView extends StatefulWidget {
-  const CompareView({super.key, required this.profile});
+  const CompareView(
+      {super.key, required this.profile, required this.onProfile});
   final TwoPathsProfile profile;
+  final Future<void> Function(TwoPathsProfile) onProfile;
   @override
   State<CompareView> createState() => _CompareViewState();
 }
@@ -22,6 +24,12 @@ class _CompareViewState extends State<CompareView> {
   // هر کار روی کدام بُعدها اثر دارد (شماره‌ی بُعد)
   final _links = <String, Set<int>>{};
   static const _linksKey = 'two_paths_dims_v1';
+  // تغییرهای کاربر روی بُعدها (جدا برای هر هدف) و روی درها
+  static const _dimEditsKey = 'two_paths_progress_dims_v1';
+  static const _doorsKey = 'two_paths_doors_v1';
+  static const _goalTasksKey = 'two_paths_goal_tasks_v1';
+  Map<String, dynamic> _dimEdits = {};
+  Map<String, dynamic> _doorEdits = {};
 
   @override
   void initState() {
@@ -40,6 +48,16 @@ class _CompareViewState extends State<CompareView> {
         _links[e.key] = {for (final i in e.value as List) (i as num).toInt()};
       }
     } catch (_) {}
+    Map<String, dynamic> read(String key) {
+      try {
+        return jsonDecode(prefs.getString(key) ?? '{}') as Map<String, dynamic>;
+      } catch (_) {
+        return <String, dynamic>{};
+      }
+    }
+
+    _dimEdits = read(_dimEditsKey);
+    _doorEdits = read(_doorsKey);
     if (!mounted) return;
     setState(() {
       _log = log;
@@ -52,9 +70,262 @@ class _CompareViewState extends State<CompareView> {
       final set = _links.putIfAbsent(task, () => <int>{});
       set.contains(dim) ? set.remove(dim) : set.add(dim);
     });
+    await _saveLinks();
+  }
+
+  Future<void> _saveLinks() async {
     final prefs = await AppPrefs.getInstance();
     await prefs.setString(_linksKey,
         jsonEncode({for (final e in _links.entries) e.key: e.value.toList()}));
+  }
+
+  Future<void> _saveJson(String key, Object value) async {
+    final prefs = await AppPrefs.getInstance();
+    await prefs.setString(key, jsonEncode(value));
+  }
+
+  /// پنجره‌ی افزودن/ویرایش. null = انصراف، delete = حذف
+  Future<({bool delete, String title, String desc})?> _form(
+    String heading, {
+    String title = '',
+    String? desc,
+    bool canDelete = false,
+  }) async {
+    var t = title;
+    var d = desc ?? '';
+    final result = await showDialog<({bool delete, String title, String desc})>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(heading),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(
+              initialValue: t,
+              autofocus: true,
+              maxLength: 60,
+              decoration: const InputDecoration(labelText: 'عنوان'),
+              onChanged: (v) => t = v,
+            ),
+            if (desc != null)
+              TextFormField(
+                initialValue: d,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 200,
+                decoration: const InputDecoration(labelText: 'توضیح'),
+                onChanged: (v) => d = v,
+              ),
+          ]),
+        ),
+        actions: [
+          if (canDelete)
+            TextButton(
+                onPressed: () =>
+                    Navigator.pop(ctx, (delete: true, title: '', desc: '')),
+                child: const Text('حذف')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          TextButton(
+              onPressed: () => Navigator.pop(
+                  ctx, (delete: false, title: t.trim(), desc: d.trim())),
+              child: const Text('ذخیره')),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return null;
+    if (!result.delete) return result.title.isEmpty ? null : result;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('«$title» حذف شود؟'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('نه')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حذف')),
+        ],
+      ),
+    );
+    return mounted && sure == true ? result : null;
+  }
+
+  Map<String, dynamic> get _goalDims {
+    final g = _dimEdits[widget.profile.goal];
+    return g is Map ? Map<String, dynamic>.from(g) : <String, dynamic>{};
+  }
+
+  /// بُعدهای صفحه‌ی پیشرفت: پنج بُعدِ پیش‌فرض + تغییرهای کاربر
+  List<({int id, String title, String desc})> _dims(Sides sides) {
+    final g = _goalDims;
+    final edits = g['edits'] as Map? ?? {};
+    final removed = g['removed'] as List? ?? [];
+    final count = sides.dims.length < 5 ? sides.dims.length : 5;
+    final ids = [
+      for (var i = 0; i < count; i++) i,
+      for (final a in g['added'] as List? ?? []) (a as num).toInt(),
+    ];
+    return [
+      for (final i in ids)
+        if (!removed.contains(i))
+          (
+            id: i,
+            title: '${(edits['$i'] as Map?)?['t'] ?? (i < count ? sides.dims[i] : '')}',
+            desc: '${(edits['$i'] as Map?)?['d'] ?? (i < count ? sides.act[i] : '')}',
+          ),
+    ];
+  }
+
+  /// dim == null یعنی بُعدِ تازه
+  Future<void> _editDim(({int id, String title, String desc})? dim) async {
+    final res = await _form(dim == null ? 'بُعدِ تازه' : 'ویرایشِ بُعد',
+        title: dim?.title ?? '',
+        desc: dim?.desc ?? '',
+        canDelete: dim != null);
+    if (res == null) return;
+    final g = _goalDims;
+    final edits = Map<String, dynamic>.from(g['edits'] as Map? ?? {});
+    final removed = [...g['removed'] as List? ?? []];
+    final added = [...g['added'] as List? ?? []];
+    var id = dim?.id;
+    if (id == null) {
+      // شماره‌ی تازه بینِ همه‌ی هدف‌ها یکتاست (اتصالِ کارها مشترک است)
+      id = 5;
+      for (final other in _dimEdits.values) {
+        for (final a in (other as Map)['added'] as List? ?? []) {
+          if ((a as num).toInt() >= id!) {
+            id = a.toInt() + 1;
+          }
+        }
+      }
+      added.add(id);
+    }
+    if (res.delete) {
+      removed.add(id);
+    } else {
+      edits['$id'] = {'t': res.title, 'd': res.desc};
+    }
+    setState(() => _dimEdits[widget.profile.goal] = {
+          'edits': edits,
+          'removed': removed,
+          'added': added,
+        });
+    await _saveJson(_dimEditsKey, _dimEdits);
+  }
+
+  TwoPathsProfile _withNeeded(List<String> needed) {
+    final p = widget.profile;
+    return TwoPathsProfile(
+      goals: p.goals,
+      fears: p.fears,
+      liked: p.liked,
+      needed: needed,
+      minutes: p.minutes,
+      createdAt: p.createdAt,
+    );
+  }
+
+  /// task == null یعنی کارِ تازه
+  Future<void> _editTask(String? task) async {
+    final needed = widget.profile.needed;
+    final res = await _form(task == null ? 'کارِ تازه' : 'ویرایشِ کار',
+        title: task ?? '', canDelete: task != null && needed.length > 1);
+    if (res == null) return;
+    if (res.delete) {
+      _links.remove(task);
+      await _saveLinks();
+      await widget.onProfile(
+          _withNeeded(needed.where((t) => t != task).toList()));
+      return;
+    }
+    final name = res.title;
+    if (name == task) return;
+    if (needed.contains(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('کاری با این نام هست')));
+      return;
+    }
+    if (task == null) {
+      await widget.onProfile(_withNeeded([...needed, name]));
+      return;
+    }
+    await _renameTask(task, name);
+    await widget
+        .onProfile(_withNeeded([for (final t in needed) t == task ? name : t]));
+  }
+
+  /// سابقه‌ی تمرین و اتصال‌ها با نامِ تازه می‌مانند
+  Future<void> _renameTask(String from, String to) async {
+    final log = await TwoPathsLog.load();
+    for (final day in log.keys.toList()) {
+      final minutes = TwoPathsLog.tasksOf(log[day])[from];
+      if (minutes == null) continue;
+      TwoPathsLog.setTask(log, day, from, null);
+      TwoPathsLog.setTask(log, day, to, minutes);
+    }
+    await TwoPathsLog.save(log);
+    final links = _links.remove(from);
+    if (links != null) _links[to] = links;
+    await _saveLinks();
+
+    final prefs = await AppPrefs.getInstance();
+    try {
+      final j = jsonDecode(prefs.getString(_goalTasksKey) ?? '{}')
+          as Map<String, dynamic>;
+      await _saveJson(_goalTasksKey, {
+        for (final e in j.entries)
+          e.key: [for (final t in e.value as List) t == from ? to : t],
+      });
+    } catch (_) {}
+    if (await TwoPathsLog.timerTask() == from) {
+      await TwoPathsLog.setTimerTask(to);
+    }
+    if (mounted) setState(() => _log = log);
+  }
+
+  /// درها: پیش‌فرض‌های هدف‌ها + تغییرهای کاربر
+  List<({String? base, int added, String label})> _doors() {
+    final removed = _doorEdits['removed'] as List? ?? [];
+    final renamed = _doorEdits['renamed'] as Map? ?? {};
+    final added = _doorEdits['added'] as List? ?? [];
+    return [
+      for (final d in {for (final g in widget.profile.goals) ...doorsFor(g)})
+        if (!removed.contains(d))
+          (base: d, added: -1, label: '${renamed[d] ?? d}'),
+      for (var i = 0; i < added.length; i++)
+        (base: null, added: i, label: '${added[i]}'),
+    ];
+  }
+
+  /// door == null یعنی درِ تازه
+  Future<void> _editDoor(({String? base, int added, String label})? door) async {
+    final res = await _form(door == null ? 'درِ تازه' : 'ویرایشِ در',
+        title: door?.label ?? '', canDelete: door != null);
+    if (res == null) return;
+    final removed = [..._doorEdits['removed'] as List? ?? []];
+    final renamed =
+        Map<String, dynamic>.from(_doorEdits['renamed'] as Map? ?? {});
+    final added = [..._doorEdits['added'] as List? ?? []];
+    if (door == null) {
+      added.add(res.title);
+    } else if (door.base != null) {
+      if (res.delete) {
+        removed.add(door.base);
+      } else {
+        renamed[door.base!] = res.title;
+      }
+    } else if (res.delete) {
+      added.removeAt(door.added);
+    } else {
+      added[door.added] = res.title;
+    }
+    setState(() => _doorEdits = {
+          'removed': removed,
+          'renamed': renamed,
+          'added': added,
+        });
+    await _saveJson(_doorsKey, _doorEdits);
   }
 
   static int _min(Object? v) =>
@@ -112,7 +383,7 @@ class _CompareViewState extends State<CompareView> {
     final weekGain = series.last - series[series.length - 8];
 
     // درصدِ هر بُعد: دقیقه‌ی کارهای وصل‌شده از تعهدِ ۱۸۰ روزه‌شان
-    final dimCount = sides.dims.length < 5 ? sides.dims.length : 5;
+    final dims = _dims(sides);
     double? dimValue(int i) {
       final tasks =
           p.needed.where((t) => _links[t]?.contains(i) ?? false).toList();
@@ -150,7 +421,23 @@ class _CompareViewState extends State<CompareView> {
               children: children),
         );
 
-    Widget bar(String label, double value, Color color, String end) => Padding(
+    Widget pencil(VoidCallback onTap) => IconButton(
+          tooltip: 'ویرایش',
+          visualDensity: VisualDensity.compact,
+          iconSize: 16,
+          icon: Icon(Icons.edit_outlined, color: pal.textDim),
+          onPressed: onTap,
+        );
+
+    Widget addButton(String label, VoidCallback onTap) => TextButton.icon(
+          onPressed: onTap,
+          icon: const Icon(Icons.add),
+          label: Text(label),
+        );
+
+    Widget bar(String label, double value, Color color, String end,
+            VoidCallback onEdit) =>
+        Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,6 +445,7 @@ class _CompareViewState extends State<CompareView> {
               Row(children: [
                 Expanded(child: Text(label, style: body)),
                 Text(end, style: dim),
+                pencil(onEdit),
               ]),
               const SizedBox(height: 4),
               LinearProgressIndicator(
@@ -171,7 +459,7 @@ class _CompareViewState extends State<CompareView> {
           ),
         );
 
-    final doors = {for (final g in p.goals) ...doorsFor(g)}.toList();
+    final doors = _doors();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,11 +522,16 @@ class _CompareViewState extends State<CompareView> {
           child: Text('پیشرفت به تفکیکِ ابعادِ زندگی', style: title),
         ),
         card([
-          for (var i = 0; i < dimCount; i++) ...[
-            bar(sides.dims[i], dimValue(i) ?? 0, move,
-                dimValue(i) == null ? 'کاری وصل نیست' : pct(dimValue(i)!)),
-            Text(sides.act[i], style: dim),
+          for (final d in dims) ...[
+            bar(
+                d.title,
+                dimValue(d.id) ?? 0,
+                move,
+                dimValue(d.id) == null ? 'کاری وصل نیست' : pct(dimValue(d.id)!),
+                () => _editDim(d)),
+            Text(d.desc, style: dim),
           ],
+          addButton('افزودنِ بُعد', () => _editDim(null)),
         ]),
         card([
           Text('هر کار روی کدام بُعد اثر دارد؟', style: title),
@@ -246,21 +539,27 @@ class _CompareViewState extends State<CompareView> {
               style: dim),
           for (final t in p.needed) ...[
             const SizedBox(height: 10),
-            Text(t, style: body.copyWith(fontWeight: FontWeight.w700)),
+            Row(children: [
+              Expanded(
+                  child: Text(t,
+                      style: body.copyWith(fontWeight: FontWeight.w700))),
+              pencil(() => _editTask(t)),
+            ]),
             Wrap(
               spacing: 6,
               runSpacing: 4,
               children: [
-                for (var i = 0; i < dimCount; i++)
+                for (final d in dims)
                   FilterChip(
-                    label: Text(sides.dims[i],
-                        style: const TextStyle(fontSize: 12)),
-                    selected: _links[t]?.contains(i) ?? false,
-                    onSelected: (_) => _toggleLink(t, i),
+                    label:
+                        Text(d.title, style: const TextStyle(fontSize: 12)),
+                    selected: _links[t]?.contains(d.id) ?? false,
+                    onSelected: (_) => _toggleLink(t, d.id),
                   ),
               ],
             ),
           ],
+          addButton('افزودنِ کار', () => _editTask(null)),
         ]),
         card([
           Text('📈 تحلیل', style: title),
@@ -277,9 +576,10 @@ class _CompareViewState extends State<CompareView> {
           for (var i = 0; i < doors.length; i++)
             () {
               final open = (progress * doors.length - i).clamp(0.0, 1.0).toDouble();
-              return bar('${open >= 1 ? '🔓' : '🔒'} ${doors[i]}', open, move,
-                  pct(open));
+              return bar('${open >= 1 ? '🔓' : '🔒'} ${doors[i].label}', open,
+                  move, pct(open), () => _editDoor(doors[i]));
             }(),
+          addButton('افزودنِ در', () => _editDoor(null)),
           const SizedBox(height: 8),
           Text('درها نمادین‌اند و با دقیقه‌های تمرینِ خودت پر می‌شوند.',
               style: dim),
