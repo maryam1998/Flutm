@@ -7,6 +7,7 @@ import '../../services/app_prefs.dart';
 import '../../theme/web_palette.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
+import 'visual_board.dart';
 
 /// جدولِ هدف (دو ستون) + کارهای شاخه‌ای، هر کدام با تقویمِ خودش.
 const _key = 'two_paths_table_v3'; // فقط جدول‌های ویرایش‌شده
@@ -176,6 +177,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
   Map<String, dynamic> _log = {};
   Map<String, List<String>> _goalTasks = {};
   bool _tasksOpen = true;
+  bool _visual = false; // نمای تصویری به‌جای جدولِ متنی
+  bool _showText = false; // متن زیرِ عکس‌ها در نمای تصویری
   final _open = <String>{}; // تقویم‌های باز
 
   @override
@@ -383,33 +386,114 @@ class _ComparisonTableState extends State<ComparisonTable> {
                   fontSize: 14,
                   fontWeight: FontWeight.w900)),
         );
-    Widget cell(String text) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          child: Center(
-            child: Text(text,
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontSize: 13, height: 1.6, color: pal.textMain)),
+    // ته‌رنگِ ملایمِ هر ستون (در حالتِ تیره، همان رنگِ سرستون با شفافیت)
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final actTint =
+        dark ? _move.withValues(alpha: 0.16) : const Color(0xFFF2FBF7);
+    final noTint =
+        dark ? _stay.withValues(alpha: 0.18) : const Color(0xFFFBF4F1);
+    // Ink تا افکتِ لمسِ سطر روی رنگ هم دیده شود
+    Widget cell(String text, Color tint) => Ink(
+          color: tint,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            child: Center(
+              child: Text(text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 13, height: 1.6, color: pal.textMain)),
+            ),
           ),
+        );
+    // نوارِ زیرِ سرستون‌ها با نشانِ ⚖️ در مرزِ دو ستون
+    Widget versus() => Stack(
+          alignment: Alignment.center,
+          children: [
+            _twoCells(Ink(height: 34, color: actTint),
+                Ink(height: 34, color: noTint), line),
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: pal.paper,
+                shape: BoxShape.circle,
+                border: Border.all(color: line),
+              ),
+              child: const Text('⚖️',
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: 15, height: 1.2)),
+            ),
+          ],
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _twoCells(head('🌱 اگر اقدام کنم', _move),
             head('⚠️ اگر اقدام نکنم', _stay), line),
-        for (var i = 0; i < sides.dims.length; i++)
+        versus(),
+        if (_visual) _visualRows(goal, sides, actTint, noTint, line),
+        for (var i = 0; !_visual && i < sides.dims.length; i++)
           InkWell(
             onTap: () => _editRow(goal, i),
             child: DecoratedBox(
               decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: line))),
-              child: _twoCells(cell('${sides.act[i]}\n(${sides.dims[i]})'),
-                  cell(sides.no[i]), line),
+              child: _twoCells(
+                  cell('${sides.act[i]}\n(${sides.dims[i]})', actTint),
+                  cell(sides.no[i], noTint),
+                  line),
             ),
           ),
       ],
     );
   }
+
+  Widget _visualRows(
+      String goal, Sides sides, Color actTint, Color noTint, Color line) {
+    final def = _defaults(widget.profile, goal);
+    return VisualRows(
+      key: ValueKey('visual-$goal'),
+      goal: goal,
+      dims: sides.dims,
+      // ترس‌های دست‌نویس عنوانِ یکسان دارند؛ با متنِ خودِ ترس جدا می‌شوند
+      rowKeys: [
+        for (var i = 0; i < sides.dims.length; i++)
+          _dims.contains(sides.dims[i])
+              ? sides.dims[i]
+              : 'fear:${def.no[i]}',
+      ],
+      act: sides.act,
+      no: sides.no,
+      showText: _showText,
+      actTint: actTint,
+      noTint: noTint,
+      line: line,
+      onEditRow: (i) => _editRow(goal, i),
+    );
+  }
+
+  Widget _viewSwitch() => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: () => setState(() => _visual = !_visual),
+              icon: Icon(_visual
+                  ? Icons.table_rows_outlined
+                  : Icons.image_outlined),
+              label: Text(_visual ? 'جدول متنی' : 'نمای تصویری'),
+            ),
+            if (_visual)
+              TextButton(
+                onPressed: () => setState(() => _showText = !_showText),
+                child: Text(_showText ? 'پنهان کردن متن' : 'نمایش متن'),
+              ),
+          ],
+        ),
+      );
 
   Widget _goalPanel(WebPalette pal, String goal, Sides sides) {
     final open = _openGoal == goal;
@@ -596,6 +680,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _viewSwitch(),
         for (final g in widget.profile.goals)
           if (all[g] != null) _goalPanel(pal, g, all[g]!),
         TextButton.icon(
