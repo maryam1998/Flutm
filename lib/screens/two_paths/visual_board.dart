@@ -195,7 +195,9 @@ Future<String> _saveFile(XFile f) async {
 }
 
 /// چند عکس از گالری؛ به ترتیبِ انتخاب در خانه‌های خالیِ همان طرف می‌نشینند
-Future<void> _pickMany(BuildContext context, String goal, String slot) async {
+/// [replace]: عکسِ اول جای همین خانه می‌نشیند و بقیه زیرِ آن اضافه می‌شوند
+Future<void> _pickMany(BuildContext context, String goal, String slot,
+    {bool replace = false}) async {
   final messenger = ScaffoldMessenger.of(context);
   final changes = <String, String?>{};
   try {
@@ -208,6 +210,7 @@ Future<void> _pickMany(BuildContext context, String goal, String slot) async {
         : slot;
     var n = parts.length > 1 ? int.tryParse(parts.last) ?? 0 : 0;
     final used = await loadMirrorImages(goal);
+    if (replace) used.remove(slot);
     for (final f in files) {
       var key = n == 0 ? base : '$base#$n';
       while (used.containsKey(key)) {
@@ -285,10 +288,8 @@ Future<void> editMirrorImage(
   if (!context.mounted || choice == null) return;
   switch (choice) {
     case 'gallery':
-      // خانه‌ی خالی: چندتایی؛ خانه‌ی پُر: جایگزینیِ همان یک عکس
-      has
-          ? await _pick(context, goal, slot, ImageSource.gallery)
-          : await _pickMany(context, goal, slot);
+      // همیشه چندتایی؛ در خانه‌ی پُر، عکسِ اول جایگزین می‌شود
+      await _pickMany(context, goal, slot, replace: has);
     case 'camera':
       await _pick(context, goal, slot, ImageSource.camera);
     case 'library':
@@ -585,6 +586,53 @@ class _VisualRowsState extends State<VisualRows> {
     unawaited(MirrorCloud.syncQuietly());
   }
 
+  void _startDrag() {
+    HapticFeedback.mediumImpact();
+    _scroller = EdgeDraggingAutoScroller(Scrollable.of(context),
+        velocityScalar: 30);
+  }
+
+  void _moveDrag(DragUpdateDetails d) => _scroller?.startAutoScrollIfNecessary(
+      Rect.fromCenter(center: d.globalPosition, width: 40, height: 100));
+
+  Widget _dragFeedback(Widget picture) => FractionalTranslation(
+        translation: const Offset(-0.5, -0.5),
+        child: Opacity(
+          opacity: 0.85,
+          child: SizedBox(
+            width: 150,
+            height: 112,
+            child: ClipRRect(
+                borderRadius: BorderRadius.circular(10), child: picture),
+          ),
+        ),
+      );
+
+  /// دستگیره‌ی جابه‌جایی؛ فقط وقتی همان طرف بیش از یک عکس دارد
+  Widget _dragHandle(int i, bool act, int n) {
+    final value = _images[_slot(i, act, n)];
+    final picture = mirrorPicture(value, _bytes[value]);
+    final count = [0, ..._extras(i)]
+        .where((k) => _images.containsKey(_slot(i, act, k)))
+        .length;
+    if (picture == null || count < 2) return const SizedBox.shrink();
+    return Draggable<(int, bool, int)>(
+      data: (i, act, n),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: _startDrag,
+      onDragUpdate: _moveDrag,
+      onDragEnd: (_) => _scroller?.stopAutoScroll(),
+      feedback: _dragFeedback(picture),
+      child: Container(
+        margin: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(8),
+        decoration: const BoxDecoration(
+            color: Colors.black54, shape: BoxShape.circle),
+        child: const Icon(Icons.drag_indicator, size: 18, color: Colors.white),
+      ),
+    );
+  }
+
   /// نگه‌داشتنِ انگشت روی عکس و کشیدن روی عکسِ دیگرِ همان طرف
   Widget _draggable(int i, bool act, int n, Widget child) {
     final value = _images[_slot(i, act, n)];
@@ -599,28 +647,10 @@ class _VisualRowsState extends State<VisualRows> {
             : LongPressDraggable<(int, bool, int)>(
                 data: (i, act, n),
                 dragAnchorStrategy: pointerDragAnchorStrategy,
-                onDragStarted: () {
-                  HapticFeedback.mediumImpact();
-                  _scroller = EdgeDraggingAutoScroller(Scrollable.of(this.context),
-                      velocityScalar: 30);
-                },
-                onDragUpdate: (d) => _scroller?.startAutoScrollIfNecessary(
-                    Rect.fromCenter(
-                        center: d.globalPosition, width: 40, height: 100)),
+                onDragStarted: _startDrag,
+                onDragUpdate: _moveDrag,
                 onDragEnd: (_) => _scroller?.stopAutoScroll(),
-                feedback: FractionalTranslation(
-                  translation: const Offset(-0.5, -0.5),
-                  child: Opacity(
-                    opacity: 0.85,
-                    child: SizedBox(
-                      width: 150,
-                      height: 112,
-                      child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: picture),
-                    ),
-                  ),
-                ),
+                feedback: _dragFeedback(picture),
                 childWhenDragging: Opacity(opacity: 0.3, child: child),
                 child: child,
               );
@@ -701,6 +731,10 @@ class _VisualRowsState extends State<VisualRows> {
                 Align(
                   alignment: act ? Alignment.topRight : Alignment.topLeft,
                   child: _editButton(i, act, n),
+                ),
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: _dragHandle(i, act, n),
                 ),
                 Align(
                   alignment:
