@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,7 +10,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../services/app_prefs.dart';
 import '../../services/media_blob.dart';
+import '../../services/webp.dart';
 import '../../theme/web_palette.dart';
+import 'mirror_cloud.dart';
 import 'visual_scenes.dart';
 
 /// سطرهای «نمای تصویری» جدولِ آینه‌ی تصمیم: برای هر خانه یک قابِ عکس.
@@ -58,6 +61,33 @@ Future<Map<String, dynamic>> _readImages() async {
   }
 }
 
+/// با هر تغییرِ عکس‌ها بالا می‌رود تا نمای باز دوباره بخواند
+final mirrorImagesVersion = ValueNotifier<int>(0);
+final _byteCache = <String, Uint8List>{};
+
+/// بایت‌های عکس از حافظه؛ بارِ اول از دستگاه
+Future<Uint8List?> mirrorBytes(String ref) async {
+  final hit = _byteCache[ref];
+  if (hit != null) return hit;
+  final b = await MediaBlob.readBytes(ref);
+  if (b != null) _byteCache[ref] = b;
+  return b;
+}
+
+/// قبل از تمرین همه‌ی عکس‌ها خوانده و آماده می‌شوند تا فلش بدونِ مکث بیاید
+Future<void> prefetchMirrorImages(
+    BuildContext context, List<String> goals) async {
+  for (final goal in goals) {
+    for (final v in (await loadMirrorImages(goal)).values) {
+      if (!MediaBlob.isRef(v)) continue;
+      final b = await mirrorBytes(v);
+      if (b == null || !context.mounted) continue;
+      await precacheImage(
+          ResizeImage(MemoryImage(b), width: 900), context);
+    }
+  }
+}
+
 /// عکس‌های یک هدف: «کلیدِ سطر|act یا no» ← مقدارِ قاب
 Future<Map<String, String>> loadMirrorImages(String goal) async {
   final g = (await _readImages())[goal];
@@ -90,7 +120,7 @@ String mirrorDefaultScene(String dim, bool act) {
 }
 
 /// value = null یعنی حذف
-Future<void> _setImage(String goal, String slot, String? value) async {
+Future<void> setMirrorImage(String goal, String slot, String? value) async {
   final all = await _readImages();
   final g = <String, dynamic>{
     if (all[goal] is Map) ...all[goal] as Map,
@@ -105,8 +135,10 @@ Future<void> _setImage(String goal, String slot, String? value) async {
   final s = await AppPrefs.getInstance();
   await s.setString(_imagesKey, jsonEncode(all));
   if (old is String && old != value && MediaBlob.isRef(old)) {
+    _byteCache.remove(old);
     await MediaBlob.delete(old);
   }
+  mirrorImagesVersion.value++;
 }
 
 Future<void> _pick(BuildContext context, String goal, String slot,
@@ -116,12 +148,16 @@ Future<void> _pick(BuildContext context, String goal, String slot,
     final f = await ImagePicker().pickImage(
         source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
     if (f == null) return;
-    final bytes = await f.readAsBytes();
-    final png = bytes.length > 1 && bytes[0] == 0x89 && bytes[1] == 0x50;
-    final ref = await MediaBlob.saveBytes(bytes,
-        name: png ? 'mirror.png' : 'mirror.jpg',
-        mime: png ? 'image/png' : 'image/jpeg');
-    await _setImage(goal, slot, ref);
+    final bytes = await toWebp(await f.readAsBytes());
+    final (ext, mime) = isWebp(bytes)
+        ? ('webp', 'image/webp')
+        : (bytes.length > 1 && bytes[0] == 0x89
+            ? ('png', 'image/png')
+            : ('jpg', 'image/jpeg'));
+    final ref =
+        await MediaBlob.saveBytes(bytes, name: 'mirror.$ext', mime: mime);
+    _byteCache[ref] = bytes;
+    await setMirrorImage(goal, slot, ref);
   } catch (e) {
     debugPrint('mirror pick failed: $e');
     messenger.showSnackBar(const SnackBar(content: Text('عکس اضافه نشد')));
@@ -181,8 +217,9 @@ Future<void> editMirrorImage(
     case 'prompt':
       await _prompt(context, goal, slot, dim, text, act);
     case 'delete':
-      await _setImage(goal, slot, null);
+      await setMirrorImage(goal, slot, null);
   }
+  unawaited(MirrorCloud.syncQuietly());
 }
 
 Future<void> _library(BuildContext context, String goal, String slot,
@@ -232,7 +269,7 @@ Future<void> _library(BuildContext context, String goal, String slot,
       ),
     ),
   );
-  if (id != null) await _setImage(goal, slot, '$_scene$id');
+  if (id != null) await setMirrorImage(goal, slot, '$_scene$id');
 }
 
 Future<void> _prompt(BuildContext context, String goal, String slot,
@@ -315,20 +352,29 @@ class VisualRows extends StatefulWidget {
 class _VisualRowsState extends State<VisualRows> {
   Map<String, String> _images = {};
   final _bytes = <String, Uint8List?>{};
+  int _haptic = -1; // آخرین پله‌ای که لرزش داده شده
   bool _curtain = false; // false = کنار هم، true = پرده
   final _split = <int, double>{}; // جای پرده‌ی هر کارت (سهمِ تصویرِ رکود)
 
   @override
   void initState() {
     super.initState();
+    mirrorImagesVersion.addListener(_load);
     _load();
+    unawaited(MirrorCloud.syncQuietly());
+  }
+
+  @override
+  void dispose() {
+    mirrorImagesVersion.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
     final images = await loadMirrorImages(widget.goal);
     for (final v in images.values) {
       if (MediaBlob.isRef(v) && _bytes[v] == null) {
-        _bytes[v] = await MediaBlob.readBytes(v);
+        _bytes[v] = await mirrorBytes(v);
       }
     }
     if (mounted) setState(() => _images = images);
@@ -343,7 +389,6 @@ class _VisualRowsState extends State<VisualRows> {
         dim: widget.dims[i],
         text: act ? widget.act[i] : widget.no[i],
         act: act);
-    if (mounted) await _load();
   }
 
   Widget _editButton(int i, bool act) => MirrorEditButton(
@@ -384,9 +429,9 @@ class _VisualRowsState extends State<VisualRows> {
         ),
       );
 
-  Widget _round(WebPalette pal, Widget child) => Container(
-        width: 34,
-        height: 34,
+  Widget _round(WebPalette pal, Widget child, {double size = 34}) => Container(
+        width: size,
+        height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: pal.paper,
@@ -406,6 +451,7 @@ class _VisualRowsState extends State<VisualRows> {
               onTap: () => _menu(i, act),
               child: Stack(fit: StackFit.expand, children: [
                 _side(i, act),
+                const _Scrim(),
                 Align(
                   alignment: act ? Alignment.topRight : Alignment.topLeft,
                   child: _editButton(i, act),
@@ -447,11 +493,24 @@ class _VisualRowsState extends State<VisualRows> {
       child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth;
         final p = _split[i] ?? 0.5;
-        void move(Offset at) =>
-            setState(() => _split[i] = (at.dx / w).clamp(0.0, 1.0).toDouble());
+        void move(Offset at) {
+          final v = (at.dx / w).clamp(0.0, 1.0).toDouble();
+          // هر ۱۰٪ یک تیک؛ رسیدن به دو سر، ضربه‌ی محکم‌تر
+          final step = (v * 10).floor();
+          if (step != _haptic) {
+            _haptic = step;
+            if (v == 0 || v == 1) {
+              HapticFeedback.mediumImpact();
+            } else {
+              HapticFeedback.selectionClick();
+            }
+          }
+          setState(() => _split[i] = v);
+        }
         final curtain = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => move(d.localPosition),
+          onHorizontalDragStart: (_) => HapticFeedback.lightImpact(),
           onHorizontalDragUpdate: (d) => move(d.localPosition),
           child: Stack(fit: StackFit.expand, children: [
             _side(i, true, plus: const Alignment(0.5, 0)),
@@ -459,6 +518,7 @@ class _VisualRowsState extends State<VisualRows> {
               clipper: _LeftPart(p),
               child: _side(i, false, plus: const Alignment(-0.5, 0)),
             ),
+            const _Scrim(),
             Align(
               alignment: Alignment.bottomRight,
               child: _badge('مسیر اقدام', _move),
@@ -476,12 +536,13 @@ class _VisualRowsState extends State<VisualRows> {
               child: const ColoredBox(color: Colors.white),
             ),
             Positioned(
-              left: (w * p - 17).clamp(0.0, w - 34).toDouble(),
+              left: (w * p - 28).clamp(0.0, w - 56).toDouble(),
               top: 0,
               bottom: 0,
               child: Center(
                 child: _round(
-                    pal, Icon(Icons.code, size: 20, color: pal.textMain)),
+                    pal, Icon(Icons.code, size: 28, color: pal.textMain),
+                    size: 56),
               ),
             ),
           ]),
@@ -587,6 +648,24 @@ class MirrorEditButton extends StatelessWidget {
         style: IconButton.styleFrom(
             backgroundColor: Colors.black54, foregroundColor: Colors.white),
         icon: Icon(empty ? Icons.add_a_photo_outlined : Icons.edit),
+      );
+}
+
+/// سایه‌ی تیره‌ی ملایمِ پایینِ عکس تا نوشته روی عکسِ روشن هم خوانا باشد
+class _Scrim extends StatelessWidget {
+  const _Scrim();
+
+  @override
+  Widget build(BuildContext context) => const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.center,
+              colors: [Color(0x99000000), Color(0x00000000)],
+            ),
+          ),
+        ),
       );
 }
 

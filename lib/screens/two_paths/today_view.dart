@@ -7,8 +7,10 @@ import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
 import 'comparison_table.dart';
 import 'decision_flash.dart';
+import 'mirror_cloud.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
+import 'visual_board.dart';
 
 /// مرحله‌ی ۲: خانه‌ی امروز — آینه‌ی تصمیم، کارها با تایمر و وضعیتِ امروز.
 class TodayView extends StatefulWidget {
@@ -67,6 +69,10 @@ class _TodayViewState extends State<TodayView> {
       _start = start;
     });
     if (start != null) _run();
+    // عکس‌ها از قبل آماده شوند؛ هماهنگیِ ابری پشتِ صحنه و بدونِ معطلی
+    unawaited(prefetchMirrorImages(context, goals));
+    unawaited(MirrorCloud.syncQuietly()
+        .then((_) => mounted ? prefetchMirrorImages(context, goals) : null));
   }
 
   void _run() {

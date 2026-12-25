@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../services/app_prefs.dart';
 import '../../services/media_blob.dart';
 import 'comparison_table.dart';
+import 'mirror_cloud.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
 
@@ -46,7 +47,7 @@ Future<Widget> _picture(
   final fallback = mirrorDefaultScene(dim, act);
   final value = images['$key|${act ? 'act' : 'no'}'] ?? fallback;
   Uint8List? bytes;
-  if (MediaBlob.isRef(value)) bytes = await MediaBlob.readBytes(value);
+  if (MediaBlob.isRef(value)) bytes = await mirrorBytes(value);
   return mirrorPicture(value, bytes) ?? mirrorPicture(fallback, null)!;
 }
 
@@ -479,6 +480,8 @@ class _FlashSettingsCardState extends State<FlashSettingsCard> {
                 ),
             ],
           ),
+          const SizedBox(height: 4),
+          const MirrorCloudSwitch(),
         ],
       ),
     );
