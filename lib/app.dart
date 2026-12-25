@@ -5,7 +5,7 @@ import 'theme/vazir_font.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/login_screen.dart';
-import 'screens/map_tab.dart';
+import 'screens/goal_gate.dart';
 import 'screens/practice_tab.dart';
 import 'screens/shenakht/shenakht_tab.dart';
 import 'models/map_models.dart';
@@ -263,7 +263,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         title: 'شناخت',
                         child: DarkAdapt(child: ShenakhtTab()),
                       ),
-                  (_) => const PremiumGate(title: 'هدف گذاری', child: MapTab()),
+                  (_) => const GoalGate(),
                   (_) => const PracticeTab(),
                 ],
               ),
