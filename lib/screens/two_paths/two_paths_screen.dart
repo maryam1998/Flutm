@@ -133,10 +133,9 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                               if (_view == 2) ...[
                                 ComparisonTable(
                                     profile: _profile!, onProfile: _setProfile),
-                                OutlinedButton.icon(
+                                OutlinedButton(
                                   onPressed: _edit,
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                  label: const Text('ویرایش پاسخ‌ها'),
+                                  child: const Text('ویرایش پاسخ‌ها'),
                                 ),
                               ],
                             ],

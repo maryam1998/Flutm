@@ -1366,22 +1366,22 @@ class _SettingsSheetState extends State<_SettingsSheet> {
           : Row(
               children: [
                 Expanded(
-                  child: Text(it.text,
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.7,
-                          color: archived ? _kMuted : _kInk)),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: archived
+                        ? null
+                        : () => setState(() {
+                              _motEditId = it.id;
+                              _motEditCtl.text = it.text;
+                            }),
+                    child: Text(it.text,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.7,
+                            color: archived ? _kMuted : _kInk)),
+                  ),
                 ),
                 if (!archived) ...[
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.edit_outlined,
-                        size: 18, color: _kMuted),
-                    onPressed: () => setState(() {
-                      _motEditId = it.id;
-                      _motEditCtl.text = it.text;
-                    }),
-                  ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.archive_outlined,

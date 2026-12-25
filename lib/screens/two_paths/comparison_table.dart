@@ -19,7 +19,7 @@ typedef Sides = ({List<String> dims, List<String> act, List<String> no});
 /// بُعدهای زندگی (سطرهای جدول)
 const _dims = [
   'آزادی و محل زندگی',
-  'کرامت و احترام',
+  'احترام',
   'استقلال مالی',
   'آینده و خانواده',
   'کار و مهارت',
@@ -96,7 +96,12 @@ List<String> mirrorRowKeys(TwoPathsProfile p, String goal, Sides sides) {
   final def = _defaults(p, goal);
   return [
     for (var i = 0; i < sides.dims.length; i++)
-      _dims.contains(sides.dims[i]) ? sides.dims[i] : 'fear:${def.no[i]}',
+      // کلیدِ قدیمیِ سطرِ «احترام» حفظ می‌شود تا عکس‌های ذخیره‌شده گم نشوند
+      sides.dims[i] == 'احترام'
+          ? 'کرامت و احترام'
+          : _dims.contains(sides.dims[i])
+              ? sides.dims[i]
+              : 'fear:${def.no[i]}',
   ];
 }
 

@@ -79,18 +79,21 @@ class _Pair {
     final slot = '$key|${act ? 'act' : 'no'}';
     return MirrorEditButton(
       empty: images[slot] == null,
-      onTap: () async {
-        before?.call();
-        await editMirrorImage(context,
-            goal: goal,
-            slot: slot,
-            dim: sides.dims[row],
-            text: act ? sides.act[row] : sides.no[row],
-            act: act);
-        await reload();
-        after();
-      },
+      onTap: () => edit(context, act, before: before, after: after),
     );
+  }
+
+  Future<void> edit(BuildContext context, bool act,
+      {VoidCallback? before, required VoidCallback after}) async {
+    before?.call();
+    await editMirrorImage(context,
+        goal: goal,
+        slot: '$key|${act ? 'act' : 'no'}',
+        dim: sides.dims[row],
+        text: act ? sides.act[row] : sides.no[row],
+        act: act);
+    await reload();
+    after();
   }
 }
 
@@ -231,8 +234,18 @@ class _FlashState extends State<_Flash> with SingleTickerProviderStateMixin {
                             ),
                             decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(18)),
-                            child: SizedBox.expand(
-                                child: act ? pair.good : pair.bad),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              // هنگام ویرایشِ عکس، شمارش می‌ایستد
+                              onTap: () => pair.edit(context, act,
+                                  before: _time.stop, after: () {
+                                if (!mounted) return;
+                                setState(() {});
+                                _time.forward();
+                              }),
+                              child: SizedBox.expand(
+                                  child: act ? pair.good : pair.bad),
+                            ),
                           ),
                         ),
                         Positioned(
@@ -346,40 +359,52 @@ class _RewardState extends State<_Reward> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               AspectRatio(
                 aspectRatio: 4 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Stack(fit: StackFit.expand, children: [
-                    pair.good,
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
-                          begin: _staySplit(widget.days - 1),
-                          end: _staySplit(widget.days)),
-                      duration: const Duration(milliseconds: 1800),
-                      curve: Curves.easeInOut,
-                      builder: (context, p, _) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ClipRect(clipper: _Left(p), child: pair.bad),
-                          Align(
-                            alignment: Alignment(p * 2 - 1, 0),
-                            child: const ColoredBox(
-                                color: Colors.white,
-                                child: SizedBox(
-                                    width: 3, height: double.infinity)),
+                child: LayoutBuilder(
+                  builder: (context, box) => GestureDetector(
+                    // لمسِ هر طرفِ پرده، عکسِ همان طرف را عوض می‌کند
+                    onTapUp: (d) => pair.edit(
+                        context,
+                        d.localPosition.dx >=
+                            box.maxWidth * _staySplit(widget.days),
+                        after: () {
+                      if (mounted) setState(() {});
+                    }),
+                    child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Stack(fit: StackFit.expand, children: [
+                          pair.good,
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                                begin: _staySplit(widget.days - 1),
+                                end: _staySplit(widget.days)),
+                            duration: const Duration(milliseconds: 1800),
+                            curve: Curves.easeInOut,
+                            builder: (context, p, _) => Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ClipRect(clipper: _Left(p), child: pair.bad),
+                                Align(
+                                  alignment: Alignment(p * 2 - 1, 0),
+                                  child: const ColoredBox(
+                                      color: Colors.white,
+                                      child: SizedBox(
+                                          width: 3, height: double.infinity)),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
+                          for (final act in const [true, false])
+                            Positioned(
+                              top: 0,
+                              right: act ? 0 : null,
+                              left: act ? null : 0,
+                              child: pair.editButton(context, act, after: () {
+                                if (mounted) setState(() {});
+                              }),
+                            ),
+                        ]),
                       ),
-                    ),
-                    for (final act in const [true, false])
-                      Positioned(
-                        top: 0,
-                        right: act ? 0 : null,
-                        left: act ? null : 0,
-                        child: pair.editButton(context, act, after: () {
-                          if (mounted) setState(() {});
-                        }),
-                      ),
-                  ]),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),

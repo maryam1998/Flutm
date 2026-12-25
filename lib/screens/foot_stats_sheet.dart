@@ -413,7 +413,7 @@ Future<void> showFootStatsSheet(
                           ),
                           const Spacer(),
                           if (!pi.finished)
-                            TextButton.icon(
+                            TextButton(
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding:
@@ -423,8 +423,7 @@ Future<void> showFootStatsSheet(
                                 final n = await _askPeriodDays(ctx, pi.total);
                                 if (n != null) store.setPeriodDays(host, n);
                               },
-                              icon: const Icon(Icons.edit_outlined, size: 15),
-                              label: Text('دوره‌ی ${toFa(pi.total)} روزه',
+                              child: Text('دوره‌ی ${toFa(pi.total)} روزه',
                                   style: const TextStyle(fontSize: 12)),
                             )
                           else
@@ -529,7 +528,7 @@ Future<void> showFootStatsSheet(
                                     if (selDay.st != _St.future)
                                       const SizedBox(width: 8),
                                     Expanded(
-                                      child: OutlinedButton.icon(
+                                      child: OutlinedButton(
                                         style: OutlinedButton.styleFrom(
                                           visualDensity:
                                               VisualDensity.compact,
@@ -549,9 +548,7 @@ Future<void> showFootStatsSheet(
                                           store.changed();
                                           setS(() {});
                                         },
-                                        icon: const Icon(Icons.edit_note_rounded,
-                                            size: 18),
-                                        label: Text(
+                                        child: Text(
                                             note.isEmpty
                                                 ? 'یادداشت'
                                                 : 'ویرایش یادداشت',

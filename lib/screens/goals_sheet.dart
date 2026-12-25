@@ -610,7 +610,7 @@ class _GoalsSheetState extends State<GoalsSheet> {
     return pick(h.actions) ?? '';
   }
 
-  Widget _action(IconData i, String label, Color color, VoidCallback onTap) =>
+  Widget _action(IconData? i, String label, Color color, VoidCallback onTap) =>
       Expanded(
         child: InkWell(
           onTap: onTap,
@@ -619,8 +619,10 @@ class _GoalsSheetState extends State<GoalsSheet> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(i, size: 17, color: color),
-                const SizedBox(width: 5),
+                if (i != null) ...[
+                  Icon(i, size: 17, color: color),
+                  const SizedBox(width: 5),
+                ],
                 Text(label,
                     style: TextStyle(
                         fontSize: 12,
@@ -820,7 +822,7 @@ class _GoalsSheetState extends State<GoalsSheet> {
                 _action(
                     _reorderMode.contains(h.id)
                         ? Icons.check_rounded
-                        : Icons.edit_outlined,
+                        : null,
                     _reorderMode.contains(h.id) ? 'پایان ویرایش' : 'ویرایش',
                     _kGold, () {
                   // لیست اهداف (شاخه‌ها) باز می‌شود؛ با کشیدنِ دستگیره جابه‌جا می‌شوند
@@ -958,9 +960,15 @@ class _GoalsSheetState extends State<GoalsSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(g.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, color: kGoalsInk)),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.pop(context);
+                      showEditSheet(widget.parentContext, GoalTarget(g.id));
+                    },
+                    child: Text(g.name,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, color: kGoalsInk)),
+                  ),
                   _tag('محقق شد ✓'),
                 ]),
                 if (when.isNotEmpty)
@@ -983,10 +991,6 @@ class _GoalsSheetState extends State<GoalsSheet> {
           _iconBtn(Icons.my_location, 'نمایش روی نقشه', () {
             Navigator.pop(context);
             widget.onShowOnMap(g);
-          }),
-          _iconBtn(Icons.edit_outlined, 'ویرایش', () {
-            Navigator.pop(context);
-            showEditSheet(widget.parentContext, GoalTarget(g.id));
           }),
         ],
       ),
@@ -1750,8 +1754,6 @@ class _GoalsSheetState extends State<GoalsSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.edit_outlined, size: 15, color: _kMuted),
                   ],
                 ),
               ),
@@ -1785,25 +1787,14 @@ class _GoalsSheetState extends State<GoalsSheet> {
                                         color: _kInk),
                                   ),
                                   const SizedBox(height: 3),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.edit_outlined,
-                                          size: 15, color: _kMuted),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          ((selEntries[i]['note'] as String?)
-                                                      ?.isNotEmpty ==
-                                                  true)
-                                              ? selEntries[i]['note']
-                                                  as String
-                                              : 'ویرایش زمان و یادداشت',
-                                          style: const TextStyle(
-                                              fontSize: 12, color: _kMuted),
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    ((selEntries[i]['note'] as String?)
+                                                ?.isNotEmpty ==
+                                            true)
+                                        ? selEntries[i]['note'] as String
+                                        : 'ویرایش زمان و یادداشت',
+                                    style: const TextStyle(
+                                        fontSize: 12, color: _kMuted),
                                   ),
                                 ],
                               ),

@@ -171,7 +171,8 @@ class _CompareViewState extends State<CompareView> {
         if (!removed.contains(i))
           (
             id: i,
-            title: '${(edits['$i'] as Map?)?['t'] ?? (i < count ? sides.dims[i] : '')}',
+            title: '${(edits['$i'] as Map?)?['t'] ?? (i < count ? sides.dims[i] : '')}'
+                .replaceAll('کرامت و احترام', 'احترام'),
             desc: '${(edits['$i'] as Map?)?['d'] ?? (i < count ? sides.act[i] : '')}',
           ),
     ];
@@ -421,14 +422,6 @@ class _CompareViewState extends State<CompareView> {
               children: children),
         );
 
-    Widget pencil(VoidCallback onTap) => IconButton(
-          tooltip: 'ویرایش',
-          visualDensity: VisualDensity.compact,
-          iconSize: 16,
-          icon: Icon(Icons.edit_outlined, color: pal.textDim),
-          onPressed: onTap,
-        );
-
     Widget addButton(String label, VoidCallback onTap) => TextButton.icon(
           onPressed: onTap,
           icon: const Icon(Icons.add),
@@ -442,11 +435,16 @@ class _CompareViewState extends State<CompareView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(children: [
-                Expanded(child: Text(label, style: body)),
-                Text(end, style: dim),
-                pencil(onEdit),
-              ]),
+              InkWell(
+                onTap: onEdit,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(child: Text(label, style: body)),
+                    Text(end, style: dim),
+                  ]),
+                ),
+              ),
               const SizedBox(height: 4),
               LinearProgressIndicator(
                 value: value,
@@ -539,12 +537,14 @@ class _CompareViewState extends State<CompareView> {
               style: dim),
           for (final t in p.needed) ...[
             const SizedBox(height: 10),
-            Row(children: [
-              Expanded(
-                  child: Text(t,
-                      style: body.copyWith(fontWeight: FontWeight.w700))),
-              pencil(() => _editTask(t)),
-            ]),
+            InkWell(
+              onTap: () => _editTask(t),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(t,
+                    style: body.copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ),
             Wrap(
               spacing: 6,
               runSpacing: 4,

@@ -430,7 +430,6 @@ class _TimeSheetState extends State<_TimeSheet> {
                                   ),
                                 ActionChip(
                                   visualDensity: VisualDensity.compact,
-                                  avatar: const Icon(Icons.edit, size: 14),
                                   label: const Text('تنظیم دقیق',
                                       style: TextStyle(fontSize: 12)),
                                   onPressed: _setElapsed,
@@ -452,10 +451,6 @@ class _TimeSheetState extends State<_TimeSheet> {
                                 hintText: 'یادداشت: توی این زمان چکار می‌کنی؟',
                                 hintStyle: const TextStyle(
                                     fontSize: 12.5, color: _kMuted),
-                                prefixIcon: const Icon(
-                                    Icons.edit_note_rounded,
-                                    size: 20,
-                                    color: _kMuted),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
                                   borderSide:

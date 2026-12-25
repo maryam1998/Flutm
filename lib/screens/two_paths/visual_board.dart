@@ -72,7 +72,7 @@ Future<Map<String, dynamic>> _readTitles() async {
 
 const Map<String, (String, String)> _labels = {
   'آزادی و محل زندگی': ('🏠', 'محل زندگی'),
-  'کرامت و احترام': ('🛡️', 'احترام'),
+  'احترام': ('🛡️', 'احترام'),
   'استقلال مالی': ('💰', 'پول'),
   'آینده و خانواده': ('👨‍👩‍👧', 'خانواده'),
   'کار و مهارت': ('💻', 'کار'),
@@ -84,7 +84,7 @@ const Map<String, (String, String)> _promptScenes = {
     'a person walking freely in a bright open city at sunrise, airport or new apartment, hopeful',
     'a small dim bedroom with closed curtains, a person sitting alone on the bed, stuck',
   ),
-  'کرامت و احترام': (
+  'احترام': (
     'a confident professional being listened to and respected by colleagues in a modern office',
     'a person feeling small and belittled, looking down, cold muted light',
   ),
@@ -995,13 +995,17 @@ class _VisualRowsState extends State<VisualRows> {
   Widget _rowCard(WebPalette pal, int i) {
     final (emoji, _) = _labels[widget.dims[i]] ?? ('😟', 'ترس');
     Widget text(bool act) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(act ? widget.act[i] : widget.no[i],
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                    fontSize: 12, height: 1.6, color: pal.textMain)),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.onEditRow(i),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(act ? widget.act[i] : widget.no[i],
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                      fontSize: 12, height: 1.6, color: pal.textMain)),
+            ),
           ),
         );
     return Container(
@@ -1025,21 +1029,21 @@ class _VisualRowsState extends State<VisualRows> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Flexible(
-                    child: Text(
-                        '$emoji ${_titles[widget.rowKeys[i]] ?? widget.dims[i]}',
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.rtl,
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: pal.textMain)),
-                  ),
-                  IconButton(
-                    tooltip: 'ویرایشِ عنوان',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 16,
-                    icon: Icon(Icons.edit_outlined, color: pal.textDim),
-                    onPressed: () => _editTitle(i),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _editTitle(i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                            '$emoji ${_titles[widget.rowKeys[i]] ?? widget.dims[i]}',
+                            textAlign: TextAlign.center,
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: pal.textMain)),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -1119,15 +1123,17 @@ class MirrorEditButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: empty ? 'افزودنِ عکسِ خودت' : 'تغییرِ عکس',
-        onPressed: onTap,
-        iconSize: 16,
-        visualDensity: VisualDensity.compact,
-        style: IconButton.styleFrom(
-            backgroundColor: Colors.black54, foregroundColor: Colors.white),
-        icon: Icon(empty ? Icons.add_a_photo_outlined : Icons.edit),
-      );
+  Widget build(BuildContext context) => !empty
+      ? const SizedBox.shrink()
+      : IconButton(
+          tooltip: 'افزودنِ عکسِ خودت',
+          onPressed: onTap,
+          iconSize: 16,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+              backgroundColor: Colors.black54, foregroundColor: Colors.white),
+          icon: const Icon(Icons.add_a_photo_outlined),
+        );
 }
 
 /// سایه‌ی تیره‌ی ملایمِ پایینِ عکس تا نوشته روی عکسِ روشن هم خوانا باشد
