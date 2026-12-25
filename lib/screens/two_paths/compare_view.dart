@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../../services/app_prefs.dart';
 import '../../theme/web_palette.dart';
+import 'comparison_table.dart';
 import 'peers_card.dart';
 import 'two_paths_data.dart';
 
@@ -14,13 +18,43 @@ class CompareView extends StatefulWidget {
 
 class _CompareViewState extends State<CompareView> {
   Map<String, dynamic>? _log;
+  Sides? _sides;
+  // هر کار روی کدام بُعدها اثر دارد (شماره‌ی بُعد)
+  final _links = <String, Set<int>>{};
+  static const _linksKey = 'two_paths_dims_v1';
 
   @override
   void initState() {
     super.initState();
-    TwoPathsLog.load().then((v) {
-      if (mounted) setState(() => _log = v);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final log = await TwoPathsLog.load();
+    final sides = await loadSides(widget.profile, widget.profile.goal);
+    final prefs = await AppPrefs.getInstance();
+    try {
+      final j = jsonDecode(prefs.getString(_linksKey) ?? '{}')
+          as Map<String, dynamic>;
+      for (final e in j.entries) {
+        _links[e.key] = {for (final i in e.value as List) (i as num).toInt()};
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _log = log;
+      _sides = sides;
     });
+  }
+
+  Future<void> _toggleLink(String task, int dim) async {
+    setState(() {
+      final set = _links.putIfAbsent(task, () => <int>{});
+      set.contains(dim) ? set.remove(dim) : set.add(dim);
+    });
+    final prefs = await AppPrefs.getInstance();
+    await prefs.setString(_linksKey,
+        jsonEncode({for (final e in _links.entries) e.key: e.value.toList()}));
   }
 
   static int _min(Object? v) =>
@@ -29,7 +63,8 @@ class _CompareViewState extends State<CompareView> {
   @override
   Widget build(BuildContext context) {
     final log = _log;
-    if (log == null) {
+    final sides = _sides;
+    if (log == null || sides == null) {
       return const Center(child: CircularProgressIndicator());
     }
     final pal = WebPalette.of(context);
@@ -62,6 +97,35 @@ class _CompareViewState extends State<CompareView> {
       if (!did(ago(i))) missed++;
     }
     final projected = (total / day * 180).round();
+
+    // ۲۹ نقطه: پیشرفتِ تجمعی در ۴ هفته‌ی گذشته
+    final series = <double>[
+      for (var n = 28; n >= 0; n--)
+        (log.entries
+                    .where((e) =>
+                        e.key.compareTo(TwoPathsLog.dayKey(ago(n))) <= 0)
+                    .fold<int>(0, (s, e) => s + _min(e.value)) /
+                goalMin)
+            .clamp(0.0, 1.0)
+            .toDouble(),
+    ];
+    final weekGain = series.last - series[series.length - 8];
+
+    // درصدِ هر بُعد: دقیقه‌ی کارهای وصل‌شده از تعهدِ ۱۸۰ روزه‌شان
+    final dimCount = sides.dims.length < 5 ? sides.dims.length : 5;
+    double? dimValue(int i) {
+      final tasks =
+          p.needed.where((t) => _links[t]?.contains(i) ?? false).toList();
+      if (tasks.isEmpty) return null;
+      var sum = 0;
+      for (final v in log.values) {
+        final done = TwoPathsLog.tasksOf(v);
+        for (final t in tasks) {
+          sum += done[t] ?? 0;
+        }
+      }
+      return (sum / (goalMin * tasks.length)).clamp(0.0, 1.0).toDouble();
+    }
 
     String pct(double v) {
       final x = v * 100;
@@ -112,15 +176,100 @@ class _CompareViewState extends State<CompareView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text('گزارش پیشرفت و فاصله از رکود',
+            style: title.copyWith(fontSize: 18)),
+        Text('روندِ حرکت به سمتِ آینده‌ی دلخواه', style: dim),
+        const SizedBox(height: 10),
         card([
-          Text('فاصله از رکود: ${pct(progress)}', style: title),
+          Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('فاصله از مسیرِ رکود: ${pct(progress)}',
+                      style: title.copyWith(fontSize: 19)),
+                  Text('تغییرِ این هفته: ${pct(weekGain)} به سمتِ اقدام',
+                      style: body.copyWith(color: move)),
+                  Text('${faNum(streak)} روز پایبندیِ مداوم', style: dim),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 8,
+                color: move,
+                backgroundColor: stay.withValues(alpha: 0.2),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('مسیر اقدام', style: dim.copyWith(color: move)),
+              Text('امروز: ${pct(progress)}', style: dim),
+            ],
+          ),
+          SizedBox(
+            height: 130,
+            child: CustomPaint(painter: _Chart(series)),
+          ),
+          Row(
+            textDirection: TextDirection.ltr,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var w = 1; w <= 4; w++)
+                Text('هفته ${faNum(w)}', style: dim),
+            ],
+          ),
+          Text('مسیر رکود (بدونِ اقدام)',
+              textAlign: TextAlign.center,
+              style: dim.copyWith(color: _Chart.stayColor)),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('پیشرفت به تفکیکِ ابعادِ زندگی', style: title),
+        ),
+        card([
+          for (var i = 0; i < dimCount; i++) ...[
+            bar(sides.dims[i], dimValue(i) ?? 0, move,
+                dimValue(i) == null ? 'کاری وصل نیست' : pct(dimValue(i)!)),
+            Text(sides.act[i], style: dim),
+          ],
+        ]),
+        card([
+          Text('هر کار روی کدام بُعد اثر دارد؟', style: title),
+          Text('درصدِ هر بُعد از دقیقه‌های کارهای وصل‌شده حساب می‌شود.',
+              style: dim),
+          for (final t in p.needed) ...[
+            const SizedBox(height: 10),
+            Text(t, style: body.copyWith(fontWeight: FontWeight.w700)),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < dimCount; i++)
+                  FilterChip(
+                    label: Text(sides.dims[i],
+                        style: const TextStyle(fontSize: 12)),
+                    selected: _links[t]?.contains(i) ?? false,
+                    onSelected: (_) => _toggleLink(t, i),
+                  ),
+              ],
+            ),
+          ],
+        ]),
+        card([
+          Text('📈 تحلیل', style: title),
           Text(
-              doneToday
-                  ? 'امروز ${faNum(todayMin)} دقیقه: ${pct((todayMin / goalMin).clamp(0.0, 1.0).toDouble())} از رکود دورتر شدی.'
-                  : 'امروز هنوز ثبتی نیست؛ فاصله ثابت مانده.',
+              total == 0
+                  ? 'هنوز قدمی ثبت نشده؛ با اولین تمرین، خطِ اقدام از رکود جدا می‌شود.'
+                  : '${faNum(day)} روز از شروع گذشته و ${faNum(total)} دقیقه ثبت کرده‌ای. '
+                      '${doneToday ? 'قدمِ امروز برداشته شد.' : 'تمرینِ امروز این حرکت را ادامه می‌دهد.'}',
               style: body),
-          bar('مسیر حرکت', progress, move, '${faNum(total)} دقیقه'),
-          bar('مسیر رکود', 0, stay, '${faNum(0)} دقیقه'),
         ], border: move),
         card([
           Text('درهای فرصت', style: title),
@@ -170,4 +319,52 @@ class _CompareViewState extends State<CompareView> {
       ],
     );
   }
+}
+
+/// خطِ اقدام (تجمعی) در برابرِ خطِ رکود؛ زمان از چپ به راست
+class _Chart extends CustomPainter {
+  const _Chart(this.values);
+  final List<double> values;
+
+  static const moveColor = Color(0xFF178A7C);
+  static const stayColor = Color(0xFFC0533F);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = const Color(0x22808080)
+      ..strokeWidth = 1;
+    for (var i = 0; i < 4; i++) {
+      final y = size.height * i / 4 + 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    // مقیاس با بیشترین مقدار، تا پیشرفتِ کم هم دیده شود
+    final top = values.last > 0 ? values.last : 1.0;
+    final base = size.height - 6;
+    final line = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final y = base - (values[i] / top) * (size.height - 16);
+      i == 0 ? line.moveTo(x, y) : line.lineTo(x, y);
+    }
+    final area = Path.from(line)
+      ..lineTo(size.width, base)
+      ..lineTo(0, base)
+      ..close();
+    canvas.drawPath(area, Paint()..color = moveColor.withValues(alpha: 0.15));
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = moveColor;
+    canvas.drawPath(line, stroke);
+    canvas.drawLine(Offset(0, base), Offset(size.width, base),
+        stroke..color = stayColor);
+    canvas.drawCircle(
+        Offset(size.width, base - (values.last / top) * (size.height - 16)),
+        4,
+        Paint()..color = moveColor);
+  }
+
+  @override
+  bool shouldRepaint(_Chart old) => true;
 }
