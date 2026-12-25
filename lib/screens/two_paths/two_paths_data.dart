@@ -60,7 +60,10 @@ class TwoPathsProfile {
 const kGoalOptions = ['مهاجرت', 'شغل بهتر', 'درآمد بیشتر', 'استقلال'];
 const kFearOptions = ['ماندن در همین وضعیت', 'بی‌پولی', 'وابستگی', 'تحقیر'];
 const kLikedOptions = ['برنامه‌نویسی', 'طراحی', 'موسیقی', 'فیلم دیدن'];
-const kNeededOptions = ['زبان', 'ورزش', 'مطالعه‌ی تخصصی', 'ساخت نمونه‌کار'];
+const kNeededOptions = ['زبان', 'ورزش', 'مطالعه‌ی تخصصی', 'ساخت نمونه‌کار',
+  'آزادسازی مدرک‌ها',
+  'ایمیل زدن به استاد'
+];
 
 /// درهای فرصت بر اساسِ هدف
 List<String> doorsFor(String goal) => switch (goal) {
@@ -97,6 +100,45 @@ class TwoPathsLog {
     final p = await AppPrefs.getInstance();
     await p.setString(_key, jsonEncode(log));
   }
+
+  /// کارهای انجام‌شده‌ی یک روز (سازگار با ثبت‌های قبلی)
+  static Map<String, int> tasksOf(Object? v) {
+    if (v is! Map) return <String, int>{};
+    final t = v['tasks'];
+    if (t is Map) {
+      return {
+        for (final e in t.entries) e.key.toString(): (e.value as num).toInt()
+      };
+    }
+    return {v['task'].toString(): (v['minutes'] as num? ?? 0).toInt()};
+  }
+
+  /// minutes == null یعنی برداشتنِ تیک
+  static void setTask(
+      Map<String, dynamic> log, String day, String task, int? minutes) {
+    final t = tasksOf(log[day]);
+    if (minutes == null) {
+      t.remove(task);
+    } else {
+      t[task] = minutes;
+    }
+    if (t.isEmpty) {
+      log.remove(day);
+    } else {
+      log[day] = {
+        'tasks': t,
+        'minutes': t.values.fold<int>(0, (a, b) => a + b),
+      };
+    }
+  }
+
+  static const _timerTaskKey = 'two_paths_timer_task';
+
+  static Future<String?> timerTask() async =>
+      (await AppPrefs.getInstance()).getString(_timerTaskKey);
+
+  static Future<void> setTimerTask(String task) async =>
+      (await AppPrefs.getInstance()).setString(_timerTaskKey, task);
 
   /// زمانِ شروعِ تایمر (ساعتِ واقعی)؛ با بستنِ برنامه از بین نمی‌رود
   static Future<int?> timerStart() async =>

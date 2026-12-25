@@ -20,7 +20,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   TwoPathsProfile? _profile;
   bool _loading = true;
   bool _editing = false;
-  int _view = 0; // ۰ امروز، ۱ مقایسه، ۲ جدول مقایسه
+  int _view = 2; // ۰ امروز، ۱ مقایسه، ۲ جدول مقایسه
 
   String _goal = '';
   final _fears = <String>{};
@@ -82,6 +82,11 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     });
   }
 
+  Future<void> _setProfile(TwoPathsProfile p) async {
+    await p.save();
+    if (mounted) setState(() => _profile = p);
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = WebPalette.of(context);
@@ -113,9 +118,9 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                         Center(
                           child: SegmentedButton<int>(
                             segments: const [
+                              ButtonSegment(value: 2, label: Text('جدول')),
                               ButtonSegment(value: 0, label: Text('امروز')),
                               ButtonSegment(value: 1, label: Text('مقایسه')),
-                              ButtonSegment(value: 2, label: Text('جدول')),
                             ],
                             showSelectedIcon: false,
                             selected: {_view},
@@ -124,16 +129,12 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        // هر دو زنده می‌مانند تا تایمر با عوض‌کردنِ بخش قطع نشود
-                        Offstage(
-                          offstage: _view != 0,
-                          child: TodayView(
-                              key: const ValueKey('today'),
-                              profile: _profile!),
-                        ),
+                        // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
+                        if (_view == 0) TodayView(profile: _profile!),
                         if (_view == 1) CompareView(profile: _profile!),
                         if (_view == 2) ...[
-                          ComparisonTable(profile: _profile!),
+                          ComparisonTable(
+                              profile: _profile!, onProfile: _setProfile),
                           OutlinedButton.icon(
                             onPressed: _edit,
                             icon: const Icon(Icons.edit_outlined, size: 18),

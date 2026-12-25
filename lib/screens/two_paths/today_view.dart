@@ -50,8 +50,10 @@ class _TodayViewState extends State<TodayView> {
       await TwoPathsLog.setTimer(null);
       start = null;
     }
+    final task = start == null ? null : await TwoPathsLog.timerTask();
     if (!mounted) return;
     setState(() {
+      _task = task;
       _log = log;
       _start = start;
     });
@@ -72,6 +74,7 @@ class _TodayViewState extends State<TodayView> {
 
   Future<void> _startTimer() async {
     final now = DateTime.now().millisecondsSinceEpoch;
+    await TwoPathsLog.setTimerTask(_currentTask);
     setState(() => _start = now);
     _run();
     await TwoPathsLog.setTimer(now);
@@ -84,27 +87,37 @@ class _TodayViewState extends State<TodayView> {
   }
 
   Future<void> _done() async {
+    final task = _currentTask;
     await _stopTimer();
-    _log![TwoPathsLog.dayKey()] = {
-      'task': _currentTask,
-      'minutes': widget.profile.minutes,
-    };
-    if (mounted) setState(() {});
-    await TwoPathsLog.save(_log!);
+    await _mark(task, widget.profile.minutes);
+  }
+
+  Future<void> _undo() => _mark(_currentTask, null);
+
+  /// همیشه از نسخه‌ی تازه‌ی ثبت‌ها (تقویمِ جدول هم آن را تغییر می‌دهد)
+  Future<void> _mark(String task, int? minutes) async {
+    final log = await TwoPathsLog.load();
+    TwoPathsLog.setTask(log, TwoPathsLog.dayKey(), task, minutes);
+    await TwoPathsLog.save(log);
+    if (mounted) {
+      setState(() {
+        _log = log;
+        _task = task;
+      });
+    }
     unawaited(PeersService.syncQuietly());
   }
 
-  Future<void> _undo() async {
-    setState(() => _log!.remove(TwoPathsLog.dayKey()));
-    await TwoPathsLog.save(_log!);
-    unawaited(PeersService.syncQuietly());
-  }
+  bool _isDone(String task) => TwoPathsLog.tasksOf(_log?[TwoPathsLog.dayKey()])
+      .containsKey(task);
 
   String get _currentTask {
     final list = widget.profile.needed;
     if (_task != null && list.contains(_task)) return _task!;
-    // چند کار: هر روز نوبتِ یکی
-    return list[DateTime.now().day % list.length];
+    // چند کار: نوبتی؛ اول آن‌که امروز تیک نخورده
+    final d = DateTime.now().day % list.length;
+    final order = [...list.sublist(d), ...list.sublist(0, d)];
+    return order.firstWhere((t) => !_isDone(t), orElse: () => order.first);
   }
 
   /// روزِ چندم از ۱۸۰ روز
@@ -141,7 +154,7 @@ class _TodayViewState extends State<TodayView> {
     final pal = WebPalette.of(context);
     const stay = Color(0xFF8A8F9E);
     const move = Color(0xFF178A7C);
-    final done = log.containsKey(TwoPathsLog.dayKey());
+    final done = _isDone(_currentTask);
     final total = log.values.fold<int>(
         0, (s, v) => s + (v is Map ? (v['minutes'] as num? ?? 0).toInt() : 0));
     final left = (_start == null ? _target : _target - _elapsed)
@@ -161,6 +174,18 @@ class _TodayViewState extends State<TodayView> {
           Text('روز ${faNum(_day)} از ${faNum(180)}',
               style: TextStyle(fontSize: 12, color: pal.textDim)),
           const SizedBox(height: 4),
+          if (widget.profile.needed.length > 1 && _start == null)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final t in widget.profile.needed)
+                  ChoiceChip(
+                    label: Text(_isDone(t) ? '$t ✅' : t),
+                    selected: t == _currentTask,
+                    onSelected: (_) => setState(() => _task = t),
+                  ),
+              ],
+            ),
           if (done) ...[
             Text('امروز انجام شد ✅', style: title),
             Text('مجموعِ تمرینِ تو: ${faNum(total)} دقیقه', style: body),
@@ -168,18 +193,6 @@ class _TodayViewState extends State<TodayView> {
           ] else ...[
             Text('فقط ${faNum(widget.profile.minutes)} دقیقه «$_currentTask»',
                 style: title),
-            if (widget.profile.needed.length > 1 && _start == null)
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final t in widget.profile.needed)
-                    ChoiceChip(
-                      label: Text(t),
-                      selected: t == _currentTask,
-                      onSelected: (_) => setState(() => _task = t),
-                    ),
-                ],
-              ),
             const SizedBox(height: 10),
             Text(clock,
                 textAlign: TextAlign.center,

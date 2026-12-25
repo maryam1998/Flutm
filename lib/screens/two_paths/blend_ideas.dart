@@ -39,7 +39,7 @@ List<String> blendIdeas(String needed, List<String> liked) {
   final out = <String>[];
   for (final l in liked) {
     out.addAll(_ideas[needed]?[l] ??
-        ['امروز «$needed» را با موضوعی از «$l» انجام بده.']);
+        ['بعد از «$needed»، خودت را با کمی «$l» مهمان کن.']);
   }
   return out;
 }
