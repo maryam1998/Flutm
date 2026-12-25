@@ -101,7 +101,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
-              : const ['خانه', 'پیشرفت', 'آینه‌ی تصمیم: جدول مقایسه'][_view]),
+              : const ['خانه', 'پیشرفت', 'دو مسیر: جدول مقایسه'][_view]),
           actions: [
             if (!_loading && form)
               IconButton(
@@ -171,7 +171,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   Widget _tabs(WebPalette pal, int active) {
     const items = [
       (Icons.home_outlined, 'خانه'),
-      (Icons.compare_arrows, 'آینه تصمیم'),
+      (Icons.compare_arrows, 'دو مسیر'),
       (Icons.track_changes, 'اهداف'),
       (Icons.bar_chart, 'پیشرفت'),
       (Icons.settings_outlined, 'تنظیمات'),

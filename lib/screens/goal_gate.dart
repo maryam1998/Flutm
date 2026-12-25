@@ -53,8 +53,8 @@ class _AdminGoalsState extends State<_AdminGoals> {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: false, label: Text('طرح جدید')),
-              ButtonSegment(value: true, label: Text('بیابان')),
+              ButtonSegment(value: false, label: Text('دو آینده')),
+              ButtonSegment(value: true, label: Text('نقشه')),
             ],
             selected: {_desert},
             onSelectionChanged: (v) => setState(() {
