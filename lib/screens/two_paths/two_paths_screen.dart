@@ -5,6 +5,7 @@ import '../../state/background_store.dart';
 import '../../theme/web_palette.dart';
 import '../settings_sheet.dart';
 import 'compare_view.dart';
+import 'comparison_table.dart';
 import 'today_view.dart';
 import 'two_paths_data.dart';
 
@@ -19,7 +20,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   TwoPathsProfile? _profile;
   bool _loading = true;
   bool _editing = false;
-  int _view = 0; // ۰ امروز، ۱ مقایسه، ۲ دو آینده
+  int _view = 0; // ۰ امروز، ۱ مقایسه، ۲ جدول مقایسه
 
   String _goal = '';
   final _fears = <String>{};
@@ -77,6 +78,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     setState(() {
       _profile = p;
       _editing = false;
+      _view = 2; // بعد از پاسخ‌ها، جدول
     });
   }
 
@@ -92,7 +94,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
-              : const ['امروز', 'مقایسه', 'دو آینده'][_view]),
+              : const ['امروز', 'مقایسه', 'جدول مقایسه'][_view]),
           actions: [
             IconButton(
               tooltip: 'تنظیمات',
@@ -113,7 +115,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                             segments: const [
                               ButtonSegment(value: 0, label: Text('امروز')),
                               ButtonSegment(value: 1, label: Text('مقایسه')),
-                              ButtonSegment(value: 2, label: Text('دو آینده')),
+                              ButtonSegment(value: 2, label: Text('جدول')),
                             ],
                             showSelectedIcon: false,
                             selected: {_view},
@@ -130,7 +132,14 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                               profile: _profile!),
                         ),
                         if (_view == 1) CompareView(profile: _profile!),
-                        if (_view == 2) ..._futureItems(pal),
+                        if (_view == 2) ...[
+                          ComparisonTable(profile: _profile!),
+                          OutlinedButton.icon(
+                            onPressed: _edit,
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('ویرایش پاسخ‌ها'),
+                          ),
+                        ],
                       ],
               ),
       ),
@@ -242,7 +251,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         ]),
         FilledButton(
           onPressed: _ready ? _save : null,
-          child: const Text('دو آینده‌ام را بساز'),
+          child: const Text('جدول مقایسه‌ام را بساز'),
         ),
         if (!_ready)
           Padding(
@@ -256,55 +265,4 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
               onPressed: () => setState(() => _editing = false),
               child: const Text('انصراف')),
       ];
-
-  List<Widget> _futureItems(WebPalette pal) {
-    final p = _profile!;
-    final task = p.needed.join('، ');
-    final hours = faNum((p.minutes * 180 / 60).round());
-    final doors = doorsFor(p.goal);
-    Widget line(IconData icon, Color color, String text) => Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: Text(text,
-                      style: TextStyle(height: 1.6, color: pal.textMain))),
-            ],
-          ),
-        );
-    const stay = Color(0xFF8A8F9E);
-    const move = Color(0xFF178A7C);
-    return [
-      _card(
-          pal,
-          'مسیر رکود — ۶ ماه بعد',
-          [
-            line(Icons.pause_circle_outline, stay,
-                '«$task» همان‌جایی است که امروز هست.'),
-            line(Icons.warning_amber_rounded, stay,
-                'نزدیک‌تر به: ${p.fears.join('، ')}'),
-            for (final d in doors) line(Icons.lock_outline, stay, '$d بسته'),
-          ],
-          border: stay),
-      _card(
-          pal,
-          'مسیر حرکت — ۶ ماه بعد',
-          [
-            line(Icons.timer_outlined, move,
-                'روزی ${faNum(p.minutes)} دقیقه یعنی حدود $hours ساعت تمرینِ «$task».'),
-            line(Icons.flag_outlined, move, 'یک قدمِ واقعی به سوی «${p.goal}».'),
-            for (final d in doors)
-              line(Icons.meeting_room_outlined, move, '$d در حالِ باز شدن'),
-          ],
-          border: move),
-      OutlinedButton.icon(
-        onPressed: _edit,
-        icon: const Icon(Icons.edit_outlined, size: 18),
-        label: const Text('ویرایش پاسخ‌ها'),
-      ),
-    ];
-  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
+import 'comparison_table.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
 
@@ -204,11 +205,12 @@ class _TodayViewState extends State<TodayView> {
           ],
         ]),
         if (!done) ...[
+          FocusLine(profile: widget.profile, task: _currentTask),
           _card(pal, pal.panelBorder, [
             Text('با کاری که دوست داری', style: title),
             if (ideas.isEmpty)
               Text(
-                  'در «دو آینده ← ویرایش پاسخ‌ها» کارهای دوست‌داشتنی‌ات را اضافه کن.',
+                  'در «جدول ← ویرایش پاسخ‌ها» کارهای دوست‌داشتنی‌ات را اضافه کن.',
                   style: body)
             else ...[
               Text(ideas[(DateTime.now().day + _idea) % ideas.length],
