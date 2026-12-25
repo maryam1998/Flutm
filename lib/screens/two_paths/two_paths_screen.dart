@@ -100,10 +100,10 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: Text(form
-              ? 'تنظیم اهداف و محرک‌ها'
+              ? 'تنظیم اولیه'
               : const ['خانه', 'پیشرفت', 'آینه‌ی تصمیم: جدول مقایسه'][_view]),
           actions: [
-            if (!_loading && _profile == null)
+            if (!_loading && form)
               IconButton(
                 tooltip: 'تنظیمات',
               icon: const Icon(Icons.settings),
@@ -297,120 +297,15 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   void Function(String) _multi(Set<String> s) =>
       (o) => s.contains(o) ? s.remove(o) : s.add(o);
 
-  static const _amber = Color(0xFFD08A1E);
-  static const _red = Color(0xFFC0533F);
-  static const _green = Color(0xFF178A7C);
-
-  static const _fearBadges = {
-    'ماندن در همین وضعیت': ('🚨 بحرانی', _red),
-  };
-  static const _neededBadges = {
-    'زبان': ('سخت اما حیاتی', _red),
-    'ساخت نمونه‌کار': ('بسیار ضروری', _red),
-    'آزادسازی مدرک‌ها': ('بسیار ضروری', _red),
-    'ایمیل زدن به استاد': ('چالش‌برانگیز', _amber),
-    'مطالعه‌ی تخصصی': ('انضباط روزانه', _amber),
-    'ورزش': ('انضباط روزانه', _amber),
-  };
-
-  Widget _badge(String text, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.5)),
-        ),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 11, fontWeight: FontWeight.w800, color: color)),
-      );
-
-  List<Widget> _checks(
-          WebPalette pal,
-          List<String> options,
-          Set<String> selected,
-          Map<String, (String, Color)> badges) =>
-      [
-        for (final o in <String>{...options, ...selected})
-          InkWell(
-            onTap: () => setState(() => _multi(selected)(o)),
-            child: Row(children: [
-              Checkbox(
-                value: selected.contains(o),
-                visualDensity: VisualDensity.compact,
-                onChanged: (_) => setState(() => _multi(selected)(o)),
-              ),
-              Expanded(
-                child: Text(o,
-                    style: TextStyle(height: 1.6, color: pal.textMain)),
-              ),
-              if (badges[o] case final b?) _badge(b.$1, b.$2),
-            ]),
-          ),
-      ];
-
-  Future<void> _addFearOrTask() async {
-    final target = await showDialog<Set<String>>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('چه چیزی اضافه می‌کنی؟'),
-        children: [
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, _fears),
-              child: const Text('ترسِ محرک')),
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, _needed),
-              child: const Text('کارِ ناخوشایند اما ضروری')),
-        ],
-      ),
-    );
-    if (target == null || !mounted) return;
-    final v = await _askCustom();
-    if (v == null || v.isEmpty || !mounted) return;
-    setState(() => target.add(v));
-  }
-
   List<Widget> _formItems(WebPalette pal) => [
-        if (_goals.isNotEmpty)
-          _card(pal, 'هدف فعال: ${_goals.join(' و ')} (۶ تا ۱۲ ماه بعد)', [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _ready
-                  ? _badge('پیش‌نویس آینه: آماده', _green)
-                  : _badge('پیش‌نویس آینه: ناقص', _amber),
-            ),
-          ]),
-        _question(pal, '۱. هدف و آرزوی اصلی (می‌توانی چندتا انتخاب کنی)',
-            kGoalOptions, _goals, _multi(_goals)),
-        _card(pal, '۲. ترس‌های محرک (چه چیزی تو را به حرکت وامی‌دارد؟)',
-            _checks(pal, kFearOptions, _fears, _fearBadges)),
-        _card(
-            pal,
-            '⚠️ ۳. کارهای ناخوشایند اما ضروری (سدِ راهِ واقعی)',
-            [
-              Text(
-                  'برای رسیدن به این هدف، چه کارهایی را دوست نداری اما باید انجام دهی؟',
-                  style: TextStyle(
-                      fontSize: 12, height: 1.6, color: pal.textDim)),
-              const SizedBox(height: 6),
-              ..._checks(pal, kNeededOptions, _needed, _neededBadges),
-              const Divider(),
-              Text('🔗 متصل به آینه‌ی تصمیم',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800, color: pal.textMain)),
-              Text('کارهای بالا در آینه‌ی تصمیم، «مسیر اقدام» تو را می‌سازند.',
-                  style: TextStyle(
-                      fontSize: 12, height: 1.6, color: pal.textDim)),
-            ],
-            border: _amber),
-        OutlinedButton.icon(
-          onPressed: _addFearOrTask,
-          icon: const Icon(Icons.add_circle_outline),
-          label: const Text('افزودنِ ترس یا کارِ ناخوشایندِ جدید'),
-        ),
-        const SizedBox(height: 12),
-        _question(pal, '۴. چه کارهایی را دوست داری؟', kLikedOptions, _liked,
+        _question(pal, '۱. هدف بزرگت چیست؟', kGoalOptions,
+            _goals, _multi(_goals)),
+        _question(pal, '۲. از چه وضعیتی می‌ترسی؟', kFearOptions, _fears,
+            _multi(_fears)),
+        _question(pal, '۳. چه کارهایی را دوست داری؟', kLikedOptions, _liked,
             _multi(_liked)),
+        _question(pal, '۴. چه کاری لازم است ولی دوستش نداری؟', kNeededOptions,
+            _needed, _multi(_needed)),
         _card(pal, '۵. روزی چند دقیقه؟', [
           Wrap(
             spacing: 8,
@@ -431,7 +326,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         if (!_ready)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('بخش‌های ۱، ۲ و ۳ را جواب بده.',
+            child: Text('سؤال‌های ۱، ۲ و ۴ را جواب بده.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: pal.textDim)),
           ),
