@@ -32,6 +32,7 @@ import '../models/motivation_item.dart';
 import '../state/motivation_store.dart';
 import '../services/quiet_snack.dart';
 import 'two_paths/decision_flash.dart';
+import 'goal_gate.dart' show canSeeDesertMap;
 
 // پالت دقیقِ Maghz (html[data-theme="light"] در css/base-and-map.css)
 const _kSheet = Color.fromRGBO(246, 247, 251, 0.98); // کفِ پنجره
@@ -359,7 +360,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _mapDisplayCard(),
-                    _linkedTabsCard(),
+                    if (canSeeDesertMap) _linkedTabsCard(),
                     _friendsNameCard(),
                     _remindersCard(),
                     const FlashSettingsCard(),
