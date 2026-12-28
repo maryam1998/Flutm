@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../screens/two_paths/peers_service.dart';
+import '../screens/two_paths/task_branches.dart';
 import '../screens/two_paths/two_paths_data.dart';
 import 'app_prefs.dart';
 
@@ -138,14 +139,23 @@ class FloatingTimer {
       if (all.any((x) => x.start == s.start && x.task == s.task)) continue;
       all.add(s);
       final day = TwoPathsLog.dayKey(s.from);
+      // وقفه و اسکرول پایبندی حساب نمی‌شوند
+      if (kindOf(s.task) != 0) continue;
+      // زیرشاخه‌ی «کار اصلی» روزِ کارِ مادر را سبز می‌کند
+      final task = parentOf(s.task);
       // هر ثبتِ تایمر، حتی کمتر از یک دقیقه، آن روز را سبز می‌کند
-      final spent = total(all, s.from, s.task);
+      final spent = all
+          .where((x) =>
+              parentOf(x.task) == task &&
+              kindOf(x.task) == 0 &&
+              TwoPathsLog.dayKey(x.from) == day)
+          .fold(Duration.zero, (a, x) => a + x.length);
       final minutes = spent.inSeconds > 0 && spent.inMinutes == 0
           ? 1
           : spent.inMinutes;
-      final before = TwoPathsLog.tasksOf(log[day])[s.task] ?? 0;
+      final before = TwoPathsLog.tasksOf(log[day])[task] ?? 0;
       if (minutes > 0 && minutes > before) {
-        TwoPathsLog.setTask(log, day, s.task, minutes);
+        TwoPathsLog.setTask(log, day, task, minutes);
       }
     }
     final prefs = await AppPrefs.getInstance();

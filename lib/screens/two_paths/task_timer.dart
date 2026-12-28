@@ -14,6 +14,7 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String _clock(DateTime d) => faNum2('${_two(d.hour)}:${_two(d.minute)}');
 String _length(Duration d) => faNum2(
     '${_two(d.inHours)}:${_two(d.inMinutes % 60)}:${_two(d.inSeconds % 60)}');
+String fmtLength(Duration d) => _length(d);
 String faNum2(String s) => s.replaceAllMapped(
     RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 

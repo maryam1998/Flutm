@@ -8,6 +8,7 @@ import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
 import 'peers_service.dart';
+import 'task_branches.dart';
 import 'task_timer.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
@@ -786,6 +787,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
           TaskTimer(key: ValueKey(task), task: task),
+          TaskBranches(key: ValueKey('branches-$task'), parent: task),
         ],
       ),
     );
@@ -809,6 +811,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
           icon: const Icon(Icons.add),
           label: const Text('افزودنِ هدف'),
         ),
+        const DaySummary(key: ValueKey('sum-all')),
       ],
     );
   }
@@ -867,7 +870,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     ],
                   ),
                 )),
-              const TaskTimer(),
+              DaySummary(key: ValueKey('sum-$goal'), tasks: tasks),
               TextButton.icon(
                 onPressed: () => _addTask(goal),
                 icon: const Icon(Icons.add),
