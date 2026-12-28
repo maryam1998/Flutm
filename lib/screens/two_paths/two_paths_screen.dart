@@ -27,6 +27,13 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   final _liked = <String>{};
   final _needed = <String>{};
   int _minutes = 7;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -101,7 +108,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
         appBar: AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
-              : const ['خانه', 'پیشرفت', 'دو مسیر: جدول مقایسه'][_view]),
+              : const ['خانه', 'پیشرفت', 'دو آینده: جدول مقایسه'][_view]),
           actions: [
             if (!_loading && form)
               IconButton(
@@ -120,6 +127,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                     child: ListView(
                       // هر تب از بالای صفحه شروع شود
                       key: ValueKey(form ? -1 : _view),
+                      controller: _scroll,
                       padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
                       children: form
                           ? _formItems(pal)
@@ -166,12 +174,20 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
       _editing = false;
       _view = const [0, 2, 0, 1][tab];
     });
+    // آیکونِ «دو آینده» همیشه برمی‌گرداند به اول صفحه
+    if (tab == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        _scroll.animateTo(0,
+            duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      });
+    }
   }
 
   Widget _tabs(WebPalette pal, int active) {
     const items = [
       (Icons.home_outlined, 'خانه'),
-      (Icons.compare_arrows, 'دو مسیر'),
+      (Icons.compare_arrows, 'دو آینده'),
       (Icons.track_changes, 'اهداف'),
       (Icons.bar_chart, 'پیشرفت'),
       (Icons.settings_outlined, 'تنظیمات'),
