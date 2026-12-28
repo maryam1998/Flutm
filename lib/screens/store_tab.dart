@@ -178,7 +178,8 @@ class _StoreTabState extends State<StoreTab> {
     await PurchaseCelebration.show(context: context, record: record);
     if (!mounted) return;
 
-    // بعدش ادمک خودکار باز می‌شه تا حسِ همین خرید ثبت بشه
+    // ادمک خودکار باز نمی‌شود؛ اگر خود کاربر با دکمه‌ی شناور بازش کند،
+    // حس روی همین خرید ثبت می‌شود
     final emo = context.read<EmotionStore>();
     final prevOverride = emo.commitOverride;
     emo.commitOverride = (ids) async {
@@ -190,8 +191,6 @@ class _StoreTabState extends State<StoreTab> {
       await store.setPurchaseEmotions(record.id, ids);
       return ok;
     };
-    emo.requestOpen(hold: true);
-
     await ReceiptSheet.show(context: context, record: record);
 
     // با بسته‌شدن رسید، اگه حسی انتخاب شده بود روی همین خرید ثبت می‌شه

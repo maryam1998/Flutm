@@ -48,6 +48,28 @@ class _EmotionWidgetLayerState extends State<EmotionWidgetLayer>
   // بسته‌شدن خودکار بعد از ۴ ثانیه بیکاری
   Timer? _idle;
 
+  // کلیک بیرون از کادر → بستن
+  final _panelKey = GlobalKey();
+  int? _outPointer;
+  Offset _outStart = Offset.zero;
+
+  bool _isOutside(Offset global, Offset btn) {
+    final box = _panelKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    if ((Offset.zero & box.size).contains(box.globalToLocal(global))) {
+      return false;
+    }
+    final b = btn & const Size(kEmotionBtnSize, kEmotionBtnSize);
+    return !b.contains(global);
+  }
+
+  void _closeFromOutside() {
+    final st = context.read<EmotionStore>();
+    if (!_open || st.isCapturing) return;
+    st.fireCommitClose(); // مثل بستن با دکمه
+    _setOpen(false);
+  }
+
   void _bumpIdle() {
     _idle?.cancel();
     if (!_open) return;
@@ -239,8 +261,30 @@ class _EmotionWidgetLayerState extends State<EmotionWidgetLayer>
         return Stack(
           clipBehavior: Clip.none,
           children: [
+            // رویداد از زیرش هم رد می‌شود؛ فقط «تپ» می‌بندد، نه اسکرول
+            if (_open)
+              Positioned.fill(
+                key: const ValueKey('emo-outside'),
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (e) {
+                    if (!_isOutside(e.position, btn)) return;
+                    _outPointer = e.pointer;
+                    _outStart = e.position;
+                  },
+                  onPointerUp: (e) {
+                    if (e.pointer != _outPointer) return;
+                    _outPointer = null;
+                    if ((e.position - _outStart).distance < 18) {
+                      _closeFromOutside();
+                    }
+                  },
+                  onPointerCancel: (_) => _outPointer = null,
+                ),
+              ),
             if (effectiveOpen && t > 0.01)
               Positioned(
+                key: const ValueKey('emo-panel'),
                 left: rect.left + dx,
                 top: rect.top + dy,
                 width: rect.width,
@@ -287,6 +331,7 @@ class _EmotionWidgetLayerState extends State<EmotionWidgetLayer>
                       _persist();
                     },
                     child: EmotionPanel(
+                      key: _panelKey,
                       width: rect.width,
                       glass: _glass,
                       isDark: isDark,
