@@ -385,8 +385,9 @@ class GratitudeStore extends ChangeNotifier {
     double? txId,
     EmotionStore? emotions,
     String selfTalk = '',
+    DateTime? at, // ثبت برای یک روزِ جاافتاده
   }) async {
-    final now = DateTime.now();
+    final now = at ?? DateTime.now();
 
     final emoIds = (emotions != null && emotions.hasSelection)
         ? emotions.selectedIds
@@ -412,7 +413,13 @@ class GratitudeStore extends ChangeNotifier {
       emotionIds: emoIds,
     );
     e.selfTalk = selfTalk;
-    entries.add(e);
+    // ثبتِ روزِ گذشته سر جای زمانیِ خودش در لیست می‌نشیند
+    var pos = entries.length;
+    if (at != null) {
+      final i = entries.indexWhere((x) => isoToKey(x.iso).compareTo(isoToKey(e.iso)) > 0);
+      if (i >= 0) pos = i;
+    }
+    entries.insert(pos, e);
 
     // رشته‌ی عصبی از روی خودِ ثبت ساخته می‌شه (_syncEntryFibers در _persist):
     // هر ثبتِ شکرگذاری دقیقاً یک رشته؛ خرید (purchase) رشته نمی‌سازه.

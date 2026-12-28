@@ -382,6 +382,45 @@ class AbundanceStore extends ChangeNotifier {
     return record;
   }
 
+  /// مبلغی که در یک روزِ مشخص هنوز قابل خرج است
+  double remainingOn(DateTime day) {
+    final start = _parseKey(settings.startDate);
+    var idx = (DateTime(day.year, day.month, day.day)
+                    .difference(DateTime(start.year, start.month, start.day))
+                    .inHours /
+                24)
+            .round() +
+        1;
+    if (idx < 1) idx = 1;
+    final k = _faDate(day);
+    final spent = history
+        .where((p) => _isoToKey(p.iso) == k)
+        .fold<double>(0, (sum, p) => sum + p.total);
+    final r = settings.startAmount + (idx - 1) * settings.step - spent;
+    return r < 0 ? 0 : r;
+  }
+
+  /// ثبت خریدِ یک روزِ جاافتاده (سبد و خریدهای امروز دست نمی‌خورند)
+  Purchase addPastPurchase(List<PurchaseItem> items, DateTime at) {
+    final record = Purchase(
+      date: _faDate(at),
+      day: _faWeekday(at),
+      time: _faTime(at),
+      iso: at.toIso8601String(),
+      track: _randomTrack(),
+      card: card.number,
+      items: items,
+      total: items.fold<double>(0, (sum, i) => sum + i.qty * i.price),
+    );
+    final i = history
+        .indexWhere((p) => _isoToKey(p.iso).compareTo(record.date) > 0);
+    history.insert(i < 0 ? history.length : i, record);
+    MapSpirits.onPractice();
+    notifyListeners();
+    _persist();
+    return record;
+  }
+
   /// آرشیو / برگرداندن یک خرید از لیست خریدها
   void setPurchaseArchived(String id, bool v) {
     for (final p in history) {

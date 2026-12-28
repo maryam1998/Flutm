@@ -584,6 +584,28 @@ Future<void> _persist() async {
     notifyListeners();
   }
 
+  /// «خوندم» برای یک روزِ جاافتاده؛ [cycle] = دوره‌ی قبلی (اگر روز مال آن دوره است)
+  Future<void> markReadOn(DateTime at, {FutureReadCycle? cycle}) async {
+    final v = activeVersion;
+    if (v == null) return;
+    final days = cycle?.readDays ?? v.readDays;
+    final times = cycle?.readTimes ?? v.readTimes;
+    final k =
+        '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}';
+    final short = '${at.year}-${at.month}-${at.day}';
+    if (days.contains(k) || days.contains(short)) return;
+    days.add(k);
+    times[k] = at.millisecondsSinceEpoch;
+    MapSpirits.onPractice();
+    // رشته‌ی مسیر عصبیِ همان روز (روزی یکی)
+    if (neural.autoDays[short] != true) {
+      neural.autoDays[short] = true;
+      neural.logs['f${at.millisecondsSinceEpoch}-late'] = true;
+    }
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> resetCalendar() async {
     final v = activeVersion;
     if (v == null) return;

@@ -10,6 +10,7 @@ import '../state/abundance_store.dart';
 import '../state/gratitude_store.dart';
 import '../theme/grat_palette.dart';
 import '../services/quiet_snack.dart';
+import 'past_day_log.dart';
 
 /// تقویم دوره‌ی شکرگذاری — پورت دقیقِ وب:
 ///   js/tamrin-tab.js        → periodGridHtml / periodInfoHtml / periodPastHtml /
@@ -517,6 +518,7 @@ class _GratMiniCalendarState extends State<GratMiniCalendar> {
                   total: total,
                   doneSet: doneSet,
                   withEmotions: true,
+                  onLog: (d) => logPastGratitude(context, store, d),
                 ),
                 const SizedBox(height: 12),
                 _CalLegend(
@@ -1012,7 +1014,11 @@ class GratPeriodGrid extends StatelessWidget {
     this.inner = false,
     this.keyOf,
     this.statusOf,
+    this.onLog,
   });
+
+  /// تپ روی روزِ گذشته‌ی ثبت‌نشده → ثبتِ آن روز
+  final void Function(DateTime date)? onLog;
 
   static const cols = 12;
   static const gap = 3.0;
@@ -1133,6 +1139,7 @@ class GratPeriodGrid extends StatelessWidget {
               selected: selected,
               owner: owner,
               statusOf: statusOf,
+              onLog: onLog,
             ));
             if (cur.length == cols) flush();
           }
@@ -1164,8 +1171,10 @@ class _DayCell extends StatelessWidget {
 
   /// شماره‌ی روز در دوره (۱ تا total)
   final int index;
+  final void Function(DateTime date)? onLog;
 
   const _DayCell({
+    this.onLog,
     required this.index,
     required this.pal,
     required this.size,
@@ -1182,6 +1191,11 @@ class _DayCell extends StatelessWidget {
   });
 
   void _tap(BuildContext context) {
+    if (onLog != null && !done && !today && !future) {
+      _CalBubble.hide();
+      onLog!(date);
+      return;
+    }
     // کلیک روی .mini-cal-day[data-cal-key]: .selected + حبابِ تاریخ
     _calSelection.value = _CalSel(owner, dayKey);
     final status = statusOf != null
@@ -1443,6 +1457,7 @@ class _PastPeriodState extends State<_PastPeriod> {
               total: days,
               doneSet: widget.doneSet,
               inner: true,
+              onLog: (d) => logPastGratitude(context, widget.store, d),
             ),
           ],
         ],
@@ -1540,9 +1555,10 @@ class _BeliefsPeriodCalendarState extends State<BeliefsPeriodCalendar> {
     final pal = widget.pal;
     final total = widget.total;
     final start = GratCal.parseKey(widget.startKey);
+    final readDays = _normDays(widget.readDays);
     var doneCount = 0;
     for (var d = 0; d < total; d++) {
-      if (widget.readDays
+      if (readDays
           .contains(_bKey(DateTime(start.year, start.month, start.day + d)))) {
         doneCount++;
       }
@@ -1585,9 +1601,12 @@ class _BeliefsPeriodCalendarState extends State<BeliefsPeriodCalendar> {
                   owner: '$_id:main',
                   start: start,
                   total: total,
-                  doneSet: widget.readDays,
+                  doneSet: readDays,
                   keyOf: _bKey,
-                  statusOf: _statusFn(widget.readTimes),
+                  statusOf: _statusFn(_normTimes(widget.readTimes)),
+                  onLog: widget.noText
+                      ? null
+                      : (d) => logPastReading(context, d),
                 ),
                 const SizedBox(height: 12),
                 _CalLegend(
@@ -1596,7 +1615,7 @@ class _BeliefsPeriodCalendarState extends State<BeliefsPeriodCalendar> {
                   missedLabel: 'خوانده نشده',
                   done: math.min(doneCount, total),
                   missed:
-                      GratCal.missed(start, total, widget.readDays, _bKey),
+                      GratCal.missed(start, total, readDays, _bKey),
                 ),
               ],
             ),
@@ -1679,6 +1698,13 @@ class _BeliefsPeriodCalendarState extends State<BeliefsPeriodCalendar> {
   }
 }
 
+/// کلیدهای ذخیره‌شده «2027-01-05» هستند و تقویم باورها «2027-1-5» می‌خواهد
+String _shortKey(String k) =>
+    k.split('-').map((e) => int.tryParse(e)?.toString() ?? e).join('-');
+Set<String> _normDays(Iterable<String> days) => days.map(_shortKey).toSet();
+Map<String, int> _normTimes(Map<String, int> t) =>
+    t.map((k, v) => MapEntry(_shortKey(k), v));
+
 /// دوره‌ی تمام‌شده‌ی قبلیِ باورها — مثل details.mini-cal-past
 class _PastCycle extends StatefulWidget {
   final GratPalette pal;
@@ -1720,7 +1746,7 @@ class _PastCycleState extends State<_PastCycle> {
     final c = widget.cycle;
     final start = GratCal.parseKey(c.startDate);
     final days = _days(start);
-    final read = c.readDays.toSet();
+    final read = _normDays(c.readDays);
     String bKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
     var done = 0;
     for (var d = 0; d < days; d++) {
@@ -1770,7 +1796,9 @@ class _PastCycleState extends State<_PastCycle> {
               doneSet: read,
               inner: true,
               keyOf: bKey,
-              statusOf: _BeliefsPeriodCalendarState._statusFn(c.readTimes),
+              statusOf:
+                  _BeliefsPeriodCalendarState._statusFn(_normTimes(c.readTimes)),
+              onLog: (d) => logPastReading(context, d, cycle: c),
             ),
           ],
         ],
@@ -1890,6 +1918,7 @@ class _AbundancePeriodCalendarState extends State<AbundancePeriodCalendar> {
                   doneSet: doneSet,
                   ringOf: _ring,
                   statusOf: _status,
+                  onLog: (d) => logPastPurchase(context, store, d),
                 ),
                 const SizedBox(height: 12),
                 _CalLegend(
@@ -2079,6 +2108,7 @@ class _AbundancePastPeriodState extends State<_AbundancePastPeriod> {
                 return hex == null ? null : hexToColor(hex);
               },
               statusOf: _AbundancePeriodCalendarState._status,
+              onLog: (d) => logPastPurchase(context, widget.store, d),
             ),
           ],
         ],
