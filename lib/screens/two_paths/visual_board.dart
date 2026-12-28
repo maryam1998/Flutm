@@ -491,6 +491,8 @@ class VisualRows extends StatefulWidget {
     required this.noTint,
     required this.line,
     required this.onEditRow,
+    required this.hidden,
+    required this.onDeleteRow,
   });
 
   final String goal;
@@ -498,6 +500,8 @@ class VisualRows extends StatefulWidget {
   final bool showText;
   final Color actTint, noTint, line;
   final void Function(int) onEditRow;
+  final Set<String> hidden; // کلیدِ سطرهای حذف‌شده
+  final void Function(int) onDeleteRow;
 
   @override
   State<VisualRows> createState() => _VisualRowsState();
@@ -639,6 +643,7 @@ class _VisualRowsState extends State<VisualRows> {
     final slots = <(int, bool, int)>[];
     final photos = <ViewerPhoto>[];
     for (var r = 0; r < widget.dims.length; r++) {
+      if (widget.hidden.contains(widget.rowKeys[r])) continue;
       for (final k in [0, ..._extras(r)]) {
         for (final a in const [true, false]) {
           final value = _images[_slot(r, a, k)];
@@ -1070,7 +1075,8 @@ class _VisualRowsState extends State<VisualRows> {
                 textDirection: TextDirection.rtl,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Flexible(
+                  const SizedBox(width: 40), // تا عنوان وسط بماند
+                  Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _editTitle(i),
@@ -1085,6 +1091,15 @@ class _VisualRowsState extends State<VisualRows> {
                                 fontWeight: FontWeight.w900,
                                 color: pal.textMain)),
                       ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: IconButton(
+                      tooltip: 'حذفِ کادر',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close, size: 16, color: pal.textDim),
+                      onPressed: () => widget.onDeleteRow(i),
                     ),
                   ),
                 ],
@@ -1155,7 +1170,10 @@ class _VisualRowsState extends State<VisualRows> {
               ),
             ),
           ),
-          for (var i = 0; i < widget.dims.length; i++) _rowCard(pal, i),
+          for (var i = 0; i < widget.dims.length; i++)
+            if (!widget.hidden.contains(widget.rowKeys[i]))
+              KeyedSubtree(
+                  key: ValueKey(widget.rowKeys[i]), child: _rowCard(pal, i)),
         ],
       ),
     );

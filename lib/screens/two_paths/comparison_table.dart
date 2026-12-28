@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
@@ -13,6 +14,7 @@ import 'visual_board.dart';
 const _key = 'two_paths_table_v3'; // فقط جدول‌های ویرایش‌شده
 const _oldKey = 'two_paths_table_v2';
 const _goalTasksKey = 'two_paths_goal_tasks_v1'; // کارهای هر هدف
+const _hiddenKey = 'two_paths_hidden_rows_v1'; // کادرهای حذف‌شده‌ی هر هدف
 
 typedef Sides = ({List<String> dims, List<String> act, List<String> no});
 
@@ -191,6 +193,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
   String? _openGoal; // فقط یک کرکره باز است تا تمرکز بماند
   Map<String, dynamic> _log = {};
   Map<String, List<String>> _goalTasks = {};
+  Map<String, Set<String>> _hidden = {};
+  EdgeDraggingAutoScroller? _scroller;
   bool _tasksOpen = true;
   bool _visual = false; // نمای تصویری به‌جای جدولِ متنی
   bool _showText = false; // متن زیرِ عکس‌ها در نمای تصویری
@@ -221,8 +225,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
         if (e.value is List)
           e.key: (e.value as List).map((x) => x.toString()).toList(),
     };
+    final hidden = <String, Set<String>>{
+      for (final e in (await _stored(_hiddenKey)).entries)
+        if (e.value is List)
+          e.key: {for (final x in e.value as List) x.toString()},
+    };
     if (!mounted || profile != widget.profile) return;
     setState(() {
+      _hidden = hidden;
       _goalTasks = goalTasks;
       _all = all;
       _log = log;
@@ -290,6 +300,94 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await _load();
   }
 
+  Future<void> _setHidden(String goal, Set<String> keys) async {
+    setState(() => _hidden = {..._hidden, goal: keys});
+    final s = await AppPrefs.getInstance();
+    await s.setString(_hiddenKey,
+        jsonEncode({for (final e in _hidden.entries) e.key: [...e.value]}));
+  }
+
+  Future<void> _deleteRow(String goal, String key, String title) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذفِ کادر'),
+          content: Text('کادرِ «$title» حذف شود؟'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _setHidden(goal, {...?_hidden[goal], key});
+  }
+
+  /// کارِ کشیده‌شده جای کارِ مقصد می‌نشیند
+  Future<void> _moveTask(String goal, int from, int to) async {
+    final map = {
+      for (final g in widget.profile.goals) g: [..._tasksFor(g)],
+    };
+    final list = map[goal]!;
+    if (from >= list.length || to >= list.length) return;
+    list.insert(to, list.removeAt(from));
+    HapticFeedback.mediumImpact();
+    setState(() => _goalTasks = map);
+    final s = await AppPrefs.getInstance();
+    await s.setString(_goalTasksKey, jsonEncode(map));
+  }
+
+  /// نگه‌داشتنِ انگشت روی کار و کشیدنِ آن روی کارِ دیگر
+  Widget _draggableTask(
+          WebPalette pal, String goal, int i, String task, Widget child) =>
+      DragTarget<(String, int)>(
+        key: ValueKey('task-$goal-$task'),
+        onWillAcceptWithDetails: (d) => d.data.$1 == goal && d.data.$2 != i,
+        onAcceptWithDetails: (d) => _moveTask(goal, d.data.$2, i),
+        builder: (context, over, _) => LongPressDraggable<(String, int)>(
+          data: (goal, i),
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          onDragStarted: () {
+            HapticFeedback.mediumImpact();
+            _scroller = EdgeDraggingAutoScroller(Scrollable.of(this.context),
+                velocityScalar: 30);
+          },
+          onDragUpdate: (d) => _scroller?.startAutoScrollIfNecessary(
+              Rect.fromCenter(
+                  center: d.globalPosition, width: 40, height: 100)),
+          onDragEnd: (_) => _scroller?.stopAutoScroll(),
+          feedback: FractionalTranslation(
+            translation: const Offset(-0.5, -0.5),
+            child: Material(
+              color: _move,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Text(task,
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.3, child: child),
+          child: ColoredBox(
+              color: over.isEmpty
+                  ? Colors.transparent
+                  : _move.withValues(alpha: 0.12),
+              child: child),
+        ),
+      );
+
   /// کارهای یک هدف؛ کاری که به هیچ هدفی وصل نشده زیرِ همه دیده می‌شود
   List<String> _tasksFor(String goal) {
     final needed = widget.profile.needed;
@@ -298,9 +396,12 @@ class _ComparisonTableState extends State<ComparisonTable> {
     final assigned = {
       for (final g in widget.profile.goals) ...?_goalTasks[g],
     };
+    // ترتیبِ دلخواهِ کاربر، بعد کارهایی که به هیچ هدفی وصل نیستند
     return [
+      for (final t in own)
+        if (needed.contains(t)) t,
       for (final t in needed)
-        if (own.contains(t) || !assigned.contains(t)) t,
+        if (!own.contains(t) && !assigned.contains(t)) t,
     ];
   }
 
@@ -449,6 +550,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
         if (!_visual) versus(),
         if (_visual) _visualRows(goal, sides, actTint, noTint, line),
         for (var i = 0; !_visual && i < sides.dims.length; i++)
+          if (!(_hidden[goal]?.contains(
+                  mirrorRowKeys(widget.profile, goal, sides)[i]) ??
+              false))
           InkWell(
             onTap: () => _editRow(goal, i),
             child: DecoratedBox(
@@ -459,6 +563,13 @@ class _ComparisonTableState extends State<ComparisonTable> {
                   cell(sides.no[i], noTint),
                   line),
             ),
+          ),
+        if (_hidden[goal]?.isNotEmpty ?? false)
+          TextButton.icon(
+            onPressed: () => _setHidden(goal, {}),
+            icon: const Icon(Icons.restore),
+            label: const Text('بازگرداندنِ کادرهای حذف‌شده',
+                textDirection: TextDirection.rtl),
           ),
       ],
     );
@@ -478,6 +589,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
       noTint: noTint,
       line: line,
       onEditRow: (i) => _editRow(goal, i),
+      hidden: _hidden[goal] ?? const {},
+      onDeleteRow: (i) => _deleteRow(goal,
+          mirrorRowKeys(widget.profile, goal, sides)[i], sides.dims[i]),
     );
   }
 
@@ -737,7 +851,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             ),
             if (_tasksOpen) ...[
               for (var i = 0; i < tasks.length; i++)
-                IntrinsicHeight(
+                _draggableTask(pal, goal, i, tasks[i], IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -753,7 +867,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                       ),
                     ],
                   ),
-                ),
+                )),
               TextButton.icon(
                 onPressed: () => _addTask(goal),
                 icon: const Icon(Icons.add),
