@@ -138,7 +138,11 @@ class FloatingTimer {
       if (all.any((x) => x.start == s.start && x.task == s.task)) continue;
       all.add(s);
       final day = TwoPathsLog.dayKey(s.from);
-      final minutes = total(all, s.from, s.task).inMinutes;
+      // هر ثبتِ تایمر، حتی کمتر از یک دقیقه، آن روز را سبز می‌کند
+      final spent = total(all, s.from, s.task);
+      final minutes = spent.inSeconds > 0 && spent.inMinutes == 0
+          ? 1
+          : spent.inMinutes;
       final before = TwoPathsLog.tasksOf(log[day])[s.task] ?? 0;
       if (minutes > 0 && minutes > before) {
         TwoPathsLog.setTask(log, day, s.task, minutes);

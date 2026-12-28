@@ -17,12 +17,11 @@ String _length(Duration d) => faNum2(
 String faNum2(String s) => s.replaceAllMapped(
     RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 
-/// دکمه‌ی تایمرِ یک کار + جلسه‌های امروز و مجموعشان.
-/// با task == null فقط مجموعِ امروزِ همه‌ی کارها را نشان می‌دهد.
+/// دکمه‌ی تایمرِ یک کار + ساعت‌های ثبت‌شده‌ی هر تاریخ (جمع‌شونده) و مجموعشان.
+/// با task == null فقط مجموعِ امروز و کلِ همه‌ی کارها را نشان می‌دهد.
 class TaskTimer extends StatefulWidget {
-  const TaskTimer({super.key, this.task, this.history = false});
+  const TaskTimer({super.key, this.task});
   final String? task;
-  final bool history; // روزهای قبل هم (وقتی تقویم باز است)
 
   @override
   State<TaskTimer> createState() => _TaskTimerState();
@@ -30,6 +29,8 @@ class TaskTimer extends StatefulWidget {
 
 class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
   Timer? _tick;
+  bool _showDays = false;
+  final _openDays = <String>{};
 
   bool get _running =>
       FloatingTimer.task != null &&
@@ -90,45 +91,74 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
     final dim = TextStyle(fontSize: 12, color: pal.textDim);
     final bold = TextStyle(
         fontSize: 13, fontWeight: FontWeight.w800, color: pal.textMain);
+    Duration sum(Iterable<TimerSession> l) =>
+        l.fold(Duration.zero, (a, s) => a + s.length);
 
     if (widget.task == null) {
       return Padding(
         padding: const EdgeInsets.all(8),
-        child: Text('مجموعِ امروزِ همه‌ی کارها: ${_length(today)}',
-            textAlign: TextAlign.center, style: bold),
+        child: Column(children: [
+          Text('مجموعِ امروزِ همه‌ی کارها: ${_length(today)}',
+              textAlign: TextAlign.center, style: bold),
+          const SizedBox(height: 4),
+          Text('مجموعِ کلِ ساعت‌های همه‌ی کارها: ${_length(sum(list))}',
+              textAlign: TextAlign.center, style: bold),
+        ]),
       );
     }
 
     final mine = list.where((s) => s.task == widget.task).toList()
       ..sort((a, b) => b.start.compareTo(a.start));
-    final todayKey = TwoPathsLog.dayKey(now);
-    final shown = widget.history
-        ? mine
-        : mine.where((s) => TwoPathsLog.dayKey(s.from) == todayKey).toList();
+    // جلسه‌ها به تفکیکِ تاریخ (تازه‌ترین اول)
+    final days = <String, List<TimerSession>>{};
+    for (final s in mine) {
+      (days[TwoPathsLog.dayKey(s.from)] ??= []).add(s);
+    }
+
+    Widget fold(bool open, String title, String value, TextStyle style,
+            VoidCallback onTap) =>
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: Row(children: [
+              Icon(open ? Icons.expand_less : Icons.expand_more,
+                  size: 18, color: pal.textDim),
+              const SizedBox(width: 4),
+              Expanded(child: Text(title, style: style)),
+              Text(value, style: style),
+            ]),
+          ),
+        );
 
     final rows = <Widget>[];
-    String? day;
-    for (final s in shown) {
-      final key = TwoPathsLog.dayKey(s.from);
-      if (widget.history && key != day) {
-        day = key;
-        final j = toJalaali(s.from.year, s.from.month, s.from.day);
-        rows.add(Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-              '${faNum(j.jd)} ${kJalaliMonths[j.jm - 1]}  |  مجموع: ${_length(FloatingTimer.total(list, s.from, widget.task))}',
-              style: bold),
-        ));
+    if (_showDays) {
+      for (final e in days.entries) {
+        final open = _openDays.contains(e.key);
+        final d = e.value.first.from;
+        final j = toJalaali(d.year, d.month, d.day);
+        rows.add(fold(
+            open,
+            '${faNum(j.jd)} ${kJalaliMonths[j.jm - 1]}',
+            _length(sum(e.value)),
+            bold,
+            () => setState(() =>
+                open ? _openDays.remove(e.key) : _openDays.add(e.key))));
+        if (!open) continue;
+        for (final s in e.value) {
+          rows.add(Padding(
+            padding: const EdgeInsetsDirectional.only(
+                start: 26, end: 4, top: 2, bottom: 2),
+            child: Row(children: [
+              Expanded(
+                  child: Text('از ${_clock(s.from)} تا ${_clock(s.to)}',
+                      style: dim)),
+              Text(_length(s.length), style: dim),
+            ]),
+          ));
+        }
       }
-      rows.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(children: [
-          Expanded(
-              child: Text('از ${_clock(s.from)} تا ${_clock(s.to)}',
-                  style: dim)),
-          Text(_length(s.length), style: dim),
-        ]),
-      ));
     }
 
     final color = _running ? _stay : _move;
@@ -150,9 +180,35 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
                 : 'شروعِ تایمر'),
           ),
         ),
-        ...rows,
-        if (today > Duration.zero)
-          Text('مجموعِ امروز: ${_length(today)}', style: bold),
+        if (mine.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: _move.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _move.withValues(alpha: 0.2)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                fold(_showDays, 'مجموعِ این کار', _length(sum(mine)), bold,
+                    () => setState(() => _showDays = !_showDays)),
+                if (today > Duration.zero)
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.only(start: 26, end: 4),
+                    child: Row(children: [
+                      Expanded(child: Text('امروز', style: dim)),
+                      Text(_length(today), style: dim),
+                    ]),
+                  ),
+                if (rows.isNotEmpty) const Divider(height: 10),
+                ...rows,
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

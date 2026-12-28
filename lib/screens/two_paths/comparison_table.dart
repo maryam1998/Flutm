@@ -785,7 +785,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 _dayBox(pal, task,
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
-          TaskTimer(key: ValueKey(task), task: task, history: open),
+          TaskTimer(key: ValueKey(task), task: task),
         ],
       ),
     );
