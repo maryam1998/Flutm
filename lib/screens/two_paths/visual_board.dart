@@ -817,31 +817,33 @@ class _VisualRowsState extends State<VisualRows> {
         ),
       );
 
-  /// نشانِ اقدام/رکود و روبه‌رویش متنِ کاربر
-  Widget _bottomLine(int i, bool act, int n) {
-    final badge = _badge(act ? 'اقدام' : 'رکود', act ? _move : _stay);
-    final caption = Expanded(
-      child: IgnorePointer(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Text(_captions[_slot(i, act, n)] ?? '',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textDirection: TextDirection.rtl,
-              textAlign: act ? TextAlign.left : TextAlign.right,
-              style: const TextStyle(
-                  color: Color(0xFFD9DADD),
-                  fontSize: 11,
-                  height: 1.5,
-                  fontWeight: FontWeight.w600,
-                  shadows: [Shadow(color: Color(0xAA000000), blurRadius: 4)])),
-        ),
-      ),
-    );
+  /// نشانِ اقدام/رکود روی عکس
+  Widget _bottomLine(bool act) => Align(
+        alignment: act ? Alignment.centerRight : Alignment.centerLeft,
+        child: _badge(act ? 'اقدام' : 'رکود', act ? _move : _stay),
+      );
+
+  /// متنی که کاربر برای عکس نوشته، زیرِ همان عکس (چپ = رکود، راست = اقدام)
+  Widget _captionRow(WebPalette pal, int i, [int n = 0]) {
+    final no = _captions[_slot(i, false, n)] ?? '';
+    final act = _captions[_slot(i, true, n)] ?? '';
+    if (no.isEmpty && act.isEmpty) return const SizedBox.shrink();
     return Row(
       textDirection: TextDirection.ltr,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: act ? [caption, badge] : [badge, caption],
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final caption in [no, act])
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(caption,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(
+                      fontSize: 12, height: 1.6, color: pal.textMain)),
+            ),
+          ),
+      ],
     );
   }
 
@@ -876,7 +878,7 @@ class _VisualRowsState extends State<VisualRows> {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: _bottomLine(i, act, n),
+                  child: _bottomLine(act),
                 ),
               ]),
             )),
@@ -1090,6 +1092,7 @@ class _VisualRowsState extends State<VisualRows> {
             ),
           ),
           _frame(pal, i),
+          _captionRow(pal, i),
           if (widget.showText)
             Row(
               textDirection: TextDirection.ltr,
@@ -1100,7 +1103,10 @@ class _VisualRowsState extends State<VisualRows> {
             Padding(
               key: ValueKey('extra-$i-$n'),
               padding: const EdgeInsets.only(top: 4),
-              child: _frame(pal, i, n),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [_frame(pal, i, n), _captionRow(pal, i, n)],
+              ),
             ),
           Row(
             textDirection: TextDirection.ltr,
