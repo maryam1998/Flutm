@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 
 import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
+import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
 import 'peers_service.dart';
+import 'task_timer.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
 
@@ -204,6 +206,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
   void initState() {
     super.initState();
     _openGoal = widget.profile.goal;
+    FloatingTimer.changes.addListener(_timerChanged);
     _load();
   }
 
@@ -211,6 +214,18 @@ class _ComparisonTableState extends State<ComparisonTable> {
   void didUpdateWidget(ComparisonTable old) {
     super.didUpdateWidget(old);
     if (old.profile != widget.profile) _load();
+  }
+
+  /// جلسه‌ی تازه‌ی تایمر، تقویمِ کار را هم به‌روز می‌کند
+  Future<void> _timerChanged() async {
+    final log = await TwoPathsLog.load();
+    if (mounted) setState(() => _log = log);
+  }
+
+  @override
+  void dispose() {
+    FloatingTimer.changes.removeListener(_timerChanged);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -732,8 +747,6 @@ class _ComparisonTableState extends State<ComparisonTable> {
     final count = _log.values
         .where((v) => TwoPathsLog.tasksOf(v).containsKey(task))
         .length;
-    final done =
-        TwoPathsLog.tasksOf(_log[TwoPathsLog.dayKey()]).containsKey(task);
     final month = kJalaliMonths[toJalaali(now.year, now.month, now.day).jm - 1];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -772,21 +785,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 _dayBox(pal, task,
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                backgroundColor:
-                    (done ? _move : _stay).withValues(alpha: 0.12),
-                foregroundColor: done ? _move : _stay,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: () => _toggle(task, DateTime.now()),
-              child: Text(done
-                  ? '✓ امروز انجام شد'
-                  : '+${faNum(widget.profile.minutes)} دقیقه تمرین امروز'),
-            ),
-          ),
+          TaskTimer(key: ValueKey(task), task: task, history: open),
         ],
       ),
     );
@@ -868,6 +867,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     ],
                   ),
                 )),
+              const TaskTimer(),
               TextButton.icon(
                 onPressed: () => _addTask(goal),
                 icon: const Icon(Icons.add),
