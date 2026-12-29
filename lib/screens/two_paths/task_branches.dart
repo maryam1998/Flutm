@@ -7,6 +7,7 @@ import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'rename.dart';
 import 'task_timer.dart';
 import 'two_paths_data.dart';
 
@@ -92,6 +93,17 @@ class _TaskBranchesState extends State<TaskBranches> {
     await p.setString(_storeKey, jsonEncode(m));
   }
 
+  Future<void> _rename(String id) async {
+    final mark = _kinds[kindOf(id)].mark;
+    final old = _title(id).substring(mark.length).trim();
+    final name = await askRename(context, 'ویرایشِ زیرشاخه', old);
+    if (name == null || !mounted) return;
+    final next = '${widget.parent}$_sep$mark $name';
+    if (_ids.contains(next)) return;
+    await renameTimerData(id, next);
+    if (mounted) await _save([for (final x in _ids) x == id ? next : x]);
+  }
+
   Future<void> _add() async {
     var text = '';
     var kind = 0;
@@ -162,11 +174,20 @@ class _TaskBranchesState extends State<TaskBranches> {
               children: [
                 Row(children: [
                   Expanded(
-                    child: Text(_title(id),
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: pal.textMain)),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: InkWell(
+                        onTap: () => _rename(id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(_title(id),
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: pal.textMain)),
+                        ),
+                      ),
+                    ),
                   ),
                   Text(_kinds[kindOf(id)].label,
                       style: TextStyle(

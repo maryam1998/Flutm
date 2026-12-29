@@ -8,6 +8,7 @@ import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
 import 'peers_service.dart';
+import 'rename.dart';
 import 'task_branches.dart';
 import 'task_timer.dart';
 import 'two_paths_data.dart';
@@ -494,6 +495,82 @@ class _ComparisonTableState extends State<ComparisonTable> {
     ));
   }
 
+  bool _taken(bool taken) {
+    if (taken) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('با این اسم از قبل هست',
+              textDirection: TextDirection.rtl)));
+    }
+    return taken;
+  }
+
+  Future<void> _renameTask(String task) async {
+    final to = await askRename(context, 'ویرایشِ کار', task);
+    final p = widget.profile;
+    if (to == null || !mounted || _taken(p.needed.contains(to))) return;
+    final map = {
+      for (final g in p.goals)
+        g: [for (final t in _tasksFor(g)) t == task ? to : t],
+    };
+    await renameTimerData(task, to);
+    final log = await TwoPathsLog.load();
+    for (final day in log.keys.toList()) {
+      final minutes = TwoPathsLog.tasksOf(log[day])[task];
+      if (minutes == null) continue;
+      TwoPathsLog.setTask(log, day, task, null);
+      TwoPathsLog.setTask(log, day, to, minutes);
+    }
+    await TwoPathsLog.save(log);
+    await moveStoredKey('two_paths_dims_v1', task, to);
+    if (await TwoPathsLog.timerTask() == task) {
+      await TwoPathsLog.setTimerTask(to);
+    }
+    final s = await AppPrefs.getInstance();
+    await s.setString(_goalTasksKey, jsonEncode(map));
+    if (!mounted) return;
+    setState(() {
+      _goalTasks = map;
+      _log = log;
+    });
+    await widget.onProfile(TwoPathsProfile(
+      goals: p.goals,
+      fears: p.fears,
+      liked: p.liked,
+      needed: [for (final t in p.needed) t == task ? to : t],
+      minutes: p.minutes,
+      createdAt: p.createdAt,
+    ));
+    await PeersService.syncQuietly();
+  }
+
+  Future<void> _renameGoal(String goal) async {
+    final to = await askRename(context, 'ویرایشِ هدف', goal, maxLength: 80);
+    final p = widget.profile;
+    if (to == null || !mounted || _taken(p.goals.contains(to))) return;
+    // متنِ جدولِ فعلی با اسمِ تازه می‌ماند
+    final sides = _all![goal]!;
+    await _saveSides(to, sides.act, sides.no);
+    for (final store in [
+      _goalTasksKey,
+      _hiddenKey,
+      'two_paths_images_v1',
+      'two_paths_titles_v1',
+      'two_paths_captions_v1',
+    ]) {
+      await moveStoredKey(store, goal, to);
+    }
+    if (!mounted) return;
+    setState(() => _openGoal = to);
+    await widget.onProfile(TwoPathsProfile(
+      goals: [for (final g in p.goals) g == goal ? to : g],
+      fears: p.fears,
+      liked: p.liked,
+      needed: p.needed,
+      minutes: p.minutes,
+      createdAt: p.createdAt,
+    ));
+  }
+
   Widget _twoCells(Widget act, Widget no, Color divider) => IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -653,14 +730,20 @@ class _ComparisonTableState extends State<ComparisonTable> {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Row(children: [
+                  // تپ روی اسم: ویرایش — بقیه‌ی کادر: باز و بسته
                   Expanded(
-                    child: Text(
-                        'هدف: $goal${goal.contains('مهاجرت') ? ' ✈️' : ''}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                            color: pal.textMain)),
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: () => _renameGoal(goal),
+                        child: Text(
+                            'هدف: $goal${goal.contains('مهاجرت') ? ' ✈️' : ''}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: pal.textMain)),
+                      ),
+                    ),
                   ),
                   GoalTotal(tasks: _tasksFor(goal)),
                   Icon(open ? Icons.expand_less : Icons.expand_more,
@@ -757,11 +840,20 @@ class _ComparisonTableState extends State<ComparisonTable> {
         children: [
           Row(children: [
             Expanded(
-              child: Text('$task${_emoji(task)}',
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: pal.textMain)),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: InkWell(
+                  onTap: () => _renameTask(task),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text('$task${_emoji(task)}',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: pal.textMain)),
+                  ),
+                ),
+              ),
             ),
             if (_tasksFor(goal).length > 1)
               IconButton(

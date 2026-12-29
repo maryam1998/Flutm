@@ -137,6 +137,29 @@ class FloatingTimer {
         changes.value++;
       });
 
+  /// اسمِ کار عوض شد؛ جلسه‌های خودش و زیرشاخه‌هایش هم
+  static Future<void> renameTask(String from, String to) async {
+    await refresh();
+    final running = task;
+    if (running != null &&
+        (running == from || running.startsWith('$from › '))) {
+      await stop();
+    }
+    await _serial(() async {
+      final prefs = await AppPrefs.getInstance();
+      final all = [
+        for (final s in _decode(prefs.getString(_sessionsKey)))
+          s.task == from || s.task.startsWith('$from › ')
+              ? TimerSession(
+                  to + s.task.substring(from.length), s.start, s.end)
+              : s
+      ];
+      await _write(all);
+      await _refresh(false);
+      changes.value++;
+    });
+  }
+
   static Future<void> _write(List<TimerSession> all) async {
     final prefs = await AppPrefs.getInstance();
     await prefs.setString(

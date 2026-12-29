@@ -6,6 +6,7 @@ import '../../services/app_prefs.dart';
 import '../../theme/web_palette.dart';
 import 'comparison_table.dart';
 import 'peers_card.dart';
+import 'rename.dart';
 import 'two_paths_data.dart';
 
 /// مرحله‌ی ۳: فاصله از رکود، درهای فرصت، استریک، هزینه‌ی فرصت و «خودِ عقب‌مانده».
@@ -258,6 +259,7 @@ class _CompareViewState extends State<CompareView> {
 
   /// سابقه‌ی تمرین و اتصال‌ها با نامِ تازه می‌مانند
   Future<void> _renameTask(String from, String to) async {
+    await renameTimerData(from, to); // ساعت‌ها و زیرشاخه‌ها
     final log = await TwoPathsLog.load();
     for (final day in log.keys.toList()) {
       final minutes = TwoPathsLog.tasksOf(log[day])[from];
