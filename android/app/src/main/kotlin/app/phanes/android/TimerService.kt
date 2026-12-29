@@ -150,7 +150,7 @@ class TimerService : Service() {
         time = label(20f)
         name = label(12f).apply { maxWidth = px(160) }
         val stop = label(13f).apply {
-            text = "■ توقف"
+            text = "■"
             setPadding(px(12), px(6), px(12), 0)
             setOnClickListener {
                 TimerStore.finish(this@TimerService)
