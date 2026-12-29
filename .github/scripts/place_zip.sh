@@ -24,13 +24,14 @@ p="$(find "$tmp" -maxdepth 3 -type f -name pubspec.yaml -printf '%d %p\n' | shor
 if [ -n "$p" ]; then
   src="$(dirname "$p")"
 else
-  l="$(find "$tmp" -maxdepth 3 -type d -name lib -printf '%d %p\n' | shortest || true)"
+  # lib یا android یا web → یعنی مسیرها از ریشه‌ی پروژه‌اند
+  l="$(find "$tmp" -maxdepth 3 -type d \( -name lib -o -name android -o -name web \) -printf '%d %p\n' | shortest || true)"
   [ -n "$l" ] && src="$(dirname "$l")"
 fi
 
 if [ -n "$src" ]; then
   dest="$root"
-  echo "   پروژه/lib پیدا شد (${src#$tmp/}) → ریشه‌ی ریپو"
+  echo "   ساختار پروژه پیدا شد (${src#$tmp/}) → ریشه‌ی ریپو"
 else
   # روش قبلی: اگه همه‌چیز داخل یک پوشه‌ی اصلی بود همون برداشته میشه
   dest="$root/$(dirname "$z")"
@@ -51,4 +52,12 @@ if [ -d "$root/lib" ]; then
     case "$keep" in *" $n "*) continue ;; esac
     if [ -e "$root/$n" ]; then echo "   حذف کپی اضافی: $n"; rm -rf "$root/$n"; fi
   done
+fi
+
+# کپیِ اشتباهی که قبلاً از زیپِ android در ریشه‌ی ریپو ساخته شده
+stray="app/src/main/kotlin/app/phanes/android/TimerService.kt"
+if [ -f "$root/$stray" ] && [ -f "$root/android/$stray" ]; then
+  rm -f "$root/$stray"
+  (cd "$root" && rmdir -p "$(dirname "$stray")" 2>/dev/null) || true
+  echo "   حذف کپی اشتباهِ TimerService.kt در ریشه"
 fi
