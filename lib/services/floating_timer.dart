@@ -119,6 +119,34 @@ class FloatingTimer {
     await prefs.remove(_runningKey);
   }
 
+  /// ویرایش / حذف / ثبتِ دستیِ یک بازه
+  static Future<void> change({TimerSession? old, TimerSession? next}) =>
+      _serial(() async {
+        final prefs = await AppPrefs.getInstance();
+        final all = _decode(prefs.getString(_sessionsKey));
+        if (old != null) {
+          all.removeWhere((x) => x.task == old.task && x.start == old.start);
+        }
+        if (next != null) {
+          await _add(all, [next]);
+        } else {
+          await _write(all);
+          await PeersService.syncQuietly();
+        }
+        await _refresh(false);
+        changes.value++;
+      });
+
+  static Future<void> _write(List<TimerSession> all) async {
+    final prefs = await AppPrefs.getInstance();
+    await prefs.setString(
+        _sessionsKey,
+        jsonEncode([
+          for (final s in all)
+            {'task': s.task, 'start': s.start, 'end': s.end}
+        ]));
+  }
+
   static List<TimerSession> _decode(String? raw) {
     try {
       return [
@@ -158,13 +186,7 @@ class FloatingTimer {
         TwoPathsLog.setTask(log, day, task, minutes);
       }
     }
-    final prefs = await AppPrefs.getInstance();
-    await prefs.setString(
-        _sessionsKey,
-        jsonEncode([
-          for (final s in all)
-            {'task': s.task, 'start': s.start, 'end': s.end}
-        ]));
+    await _write(all);
     await TwoPathsLog.save(log);
     await PeersService.syncQuietly();
   }

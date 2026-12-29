@@ -197,6 +197,34 @@ class _TaskBranchesState extends State<TaskBranches> {
   }
 }
 
+/// مجموعِ ساعتِ کارِ اصلیِ یک هدف، روبروی اسمِ هدف
+class GoalTotal extends StatelessWidget {
+  const GoalTotal({super.key, required this.tasks});
+  final List<String> tasks;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: FloatingTimer.changes,
+        builder: (context, _, __) {
+          final mine = FloatingTimer.sessions.where(
+              (s) => tasks.contains(parentOf(s.task)) && kindOf(s.task) == 0);
+          if (mine.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(fmtLength(_sum(mine)),
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF178A7C))),
+              const Text('مجموعِ کار',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF178A7C))),
+            ]),
+          );
+        },
+      );
+}
+
 /// با tasks: جمعِ امروزِ همان هدف به تفکیکِ سه دسته.
 /// بدونِ tasks: خلاصه‌ی روزانه‌ی کل با ریزِ کارها و انتخابِ روز.
 class DaySummary extends StatefulWidget {

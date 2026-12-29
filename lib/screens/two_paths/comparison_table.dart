@@ -662,6 +662,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                             fontWeight: FontWeight.w900,
                             color: pal.textMain)),
                   ),
+                  GoalTotal(tasks: _tasksFor(goal)),
                   Icon(open ? Icons.expand_less : Icons.expand_more,
                       color: pal.textDim),
                 ]),
