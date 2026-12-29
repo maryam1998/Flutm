@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import '../../models/jalali.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'kind_style.dart';
+import 'task_branches.dart';
 import 'two_paths_data.dart';
 
-const _move = Color(0xFF178A7C);
-const _stay = Color(0xFF8C5A43);
 
 const _weekDays = [
   'دوشنبه',
@@ -249,7 +249,8 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
       }
     }
 
-    final color = _running ? _stay : _move;
+    final kind = kindOf(widget.task!);
+    final color = kindText(context, kind);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -279,9 +280,10 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: _move.withValues(alpha: 0.05),
+              color: kindBg(context, kind),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _move.withValues(alpha: 0.2)),
+              border: Border.all(
+                  color: kindText(context, kind).withValues(alpha: 0.3)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,7 +298,8 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
                       const SizedBox(width: 4),
                       Expanded(child: Text('مجموعِ این کار', style: bold)),
                       Text(_length(sum(mine)),
-                          style: bold.copyWith(fontSize: 15, color: _move)),
+                          style: bold.copyWith(
+                              fontSize: 15, color: kindText(context, kind))),
                       const SizedBox(width: 32),
                     ]),
                   ),

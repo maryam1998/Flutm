@@ -7,6 +7,7 @@ import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'kind_style.dart';
 import 'peers_service.dart';
 import 'rename.dart';
 import 'task_branches.dart';
@@ -838,6 +839,11 @@ class _ComparisonTableState extends State<ComparisonTable> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          KindCard(
+            kind: 0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           Row(children: [
             Expanded(
               child: Align(
@@ -880,6 +886,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
           TaskTimer(key: ValueKey(task), task: task),
+              ],
+            ),
+          ),
           TaskBranches(key: ValueKey('branches-$task'), parent: task),
         ],
       ),

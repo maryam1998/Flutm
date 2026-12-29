@@ -7,6 +7,7 @@ import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'kind_style.dart';
 import 'rename.dart';
 import 'task_timer.dart';
 import 'two_paths_data.dart';
@@ -18,9 +19,9 @@ const _storeKey = 'two_paths_branches_v1';
 const _sep = ' › ';
 const mainMark = '🎯';
 const _kinds = [
-  (mark: mainMark, label: 'کار اصلی', color: Color(0xFF178A7C)),
-  (mark: '⏸️', label: 'وقفه', color: Color(0xFFC9962E)),
-  (mark: '📱', label: 'اسکرول', color: Color(0xFF8C5A43)),
+  (mark: mainMark, label: 'کار اصلی'),
+  (mark: '⏸️', label: 'وقفه'),
+  (mark: '📱', label: 'اسکرول'),
 ];
 
 String parentOf(String id) => id.split(_sep).first;
@@ -160,15 +161,11 @@ class _TaskBranchesState extends State<TaskBranches> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final id in _ids)
-          Container(
+          Padding(
             key: ValueKey(id),
-            margin: const EdgeInsetsDirectional.only(start: 14, top: 8),
-            padding: const EdgeInsetsDirectional.only(start: 10),
-            decoration: BoxDecoration(
-              border: BorderDirectional(
-                  start: BorderSide(
-                      color: _kinds[kindOf(id)].color, width: 3)),
-            ),
+            padding: const EdgeInsetsDirectional.only(start: 14, top: 8),
+            child: KindCard(
+              kind: kindOf(id),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -191,7 +188,9 @@ class _TaskBranchesState extends State<TaskBranches> {
                   ),
                   Text(_kinds[kindOf(id)].label,
                       style: TextStyle(
-                          fontSize: 11, color: _kinds[kindOf(id)].color)),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: kindText(context, kindOf(id)))),
                   IconButton(
                     tooltip: 'حذفِ زیرشاخه',
                     visualDensity: VisualDensity.compact,
@@ -202,6 +201,7 @@ class _TaskBranchesState extends State<TaskBranches> {
                 ]),
                 TaskTimer(task: id),
               ],
+            ),
             ),
           ),
         Align(
@@ -234,12 +234,13 @@ class GoalTotal extends StatelessWidget {
             padding: const EdgeInsetsDirectional.only(start: 8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(fmtLength(_sum(mine)),
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF178A7C))),
-              const Text('مجموعِ کار',
-                  style: TextStyle(fontSize: 10, color: Color(0xFF178A7C))),
+                      color: kindText(context, 0))),
+              Text('مجموعِ کار',
+                  style:
+                      TextStyle(fontSize: 10, color: kindText(context, 0))),
             ]),
           );
         },
@@ -297,14 +298,21 @@ class _DaySummaryState extends State<DaySummary> {
     final j = toJalaali(day.year, day.month, day.day);
     final date = '${faNum(j.jd)} ${kJalaliMonths[j.jm - 1]}';
     final bold = TextStyle(
-        fontSize: 13, fontWeight: FontWeight.w800, color: pal.textMain);
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        color: totalText(context));
     final dim = TextStyle(fontSize: 12, color: pal.textDim);
 
-    Widget line(String a, String b, TextStyle style, {double indent = 0}) =>
+    Widget line(String a, String b, TextStyle style,
+            {double indent = 0, Color? dot}) =>
         Padding(
           padding: EdgeInsetsDirectional.only(
               start: indent, top: 2, bottom: 2),
           child: Row(children: [
+            if (dot != null) ...[
+              Icon(Icons.timer_outlined, size: 15, color: dot),
+              const SizedBox(width: 4),
+            ],
             Expanded(child: Text(a, style: style)),
             Text(b, style: style),
           ]),
@@ -314,7 +322,8 @@ class _DaySummaryState extends State<DaySummary> {
     for (var k = 0; k < _kinds.length; k++) {
       final of = list.where((s) => kindOf(s.task) == k).toList();
       rows.add(line('${_kinds[k].mark} ${_kinds[k].label}',
-          fmtLength(_sum(of)), bold.copyWith(color: _kinds[k].color)));
+          fmtLength(_sum(of)), bold.copyWith(color: kindText(context, k)),
+          dot: kindText(context, k)));
       if (!detailed) continue;
       final names = <String, List<TimerSession>>{};
       for (final s in of) {
@@ -336,9 +345,9 @@ class _DaySummaryState extends State<DaySummary> {
         margin: const EdgeInsets.all(8),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: pal.panelBg,
+          color: totalBg(context),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: pal.panelBorder),
+          border: Border.all(color: totalBorder(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
