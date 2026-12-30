@@ -53,17 +53,19 @@ object TimerStore {
     fun unpin(c: Context, task: String) {
         if (task(c) == task) finish(c)
         savePinned(c, pinned(c) - task)
+        // با ✕ شمارشِ دکمه صفر می‌شود
+        prefs(c).edit().remove("held:$task").apply()
     }
 
-    /** مدتِ آخرین جلسه‌ی این کار (برای دکمه‌ی متوقف) */
-    fun last(c: Context, task: String): Long = prefs(c).getLong("last:$task", 0L)
+    /** جمعِ زمانِ این دکمه تا آخرین توقف؛ ▶ از همین‌جا ادامه می‌دهد */
+    fun held(c: Context, task: String): Long = prefs(c).getLong("held:$task", 0L)
 
     fun finish(c: Context) {
         val task = task(c) ?: return
         val list = JSONArray(finished(c))
         val end = System.currentTimeMillis()
         list.put(JSONObject().put("task", task).put("start", start(c)).put("end", end))
-        prefs(c).edit().putLong("last:$task", end - start(c))
+        prefs(c).edit().putLong("held:$task", held(c, task) + end - start(c))
             .remove("task").remove("start").putString("finished", list.toString()).apply()
     }
 
@@ -94,7 +96,8 @@ class TimerService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             val task = TimerStore.task(this@TimerService) ?: return
-            bubbles[task]?.time?.text = clock(System.currentTimeMillis() - TimerStore.start(this@TimerService))
+            bubbles[task]?.time?.text = clock(TimerStore.held(this@TimerService, task) +
+                System.currentTimeMillis() - TimerStore.start(this@TimerService))
             handler.postDelayed(this, 1000)
         }
     }
@@ -143,7 +146,7 @@ class TimerService : Service() {
             // ▶ به شکلِ متن، نه ایموجی
             b.button.text = if (live) "■" else "▶\uFE0E"
             b.button.contentDescription = if (live) "توقف" else "شروع"
-            if (!live) b.time.text = clock(TimerStore.last(this, task))
+            if (!live) b.time.text = clock(TimerStore.held(this, task))
         }
         foreground()
         handler.removeCallbacks(tick)
@@ -178,7 +181,7 @@ class TimerService : Service() {
             .setContentIntent(open)
         if (task != null) {
             @Suppress("DEPRECATION")
-            builder.setWhen(TimerStore.start(this)).setUsesChronometer(true).addAction(0, "توقف", stop)
+            builder.setWhen(TimerStore.start(this) - TimerStore.held(this, task)).setUsesChronometer(true).addAction(0, "توقف", stop)
         }
         return builder.build()
     }
@@ -196,14 +199,14 @@ class TimerService : Service() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(16), px(2), px(16), px(8))
+            setPadding(px(9), px(2), px(9), px(9))
             background = GradientDrawable().apply {
                 // اصلی سبز، وقفه نارنجی، اسکرول بنفش
                 setColor(Color.parseColor(
                     if (branch.startsWith("⏸")) "#EED97706"
                     else if (branch.startsWith("📱")) "#EE7E22CE"
                     else "#EE178A7C"))
-                cornerRadius = 18 * dp
+                cornerRadius = 22 * dp
             }
         }
         val close = label(13f).apply {
@@ -215,7 +218,7 @@ class TimerService : Service() {
                 sync()
             }
         }
-        val time = label(20f)
+        val time = label(20f).apply { setPadding(px(7), 0, px(7), 0) }
         // پهنای دکمه همیشه به اندازه‌ی زمان؛ اسمِ بلند با … کوتاه می‌شود
         val name = label(12f).apply {
             // فقط اسمِ خودِ زیرشاخه (بدون کارِ مادر و ایموجی)
@@ -224,8 +227,12 @@ class TimerService : Service() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val button = label(13f).apply {
-            setPadding(px(24), px(6), px(24), 0)
+        // دکمه‌ی پهنِ نیمه‌شفاف
+        val button = label(16f).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#38FFFFFF"))
+                cornerRadius = 14 * dp
+            }
             setOnClickListener {
                 // فقط یک تایمر می‌شمارد؛ قبلی خودش ثبت و متوقف می‌شود
                 if (TimerStore.task(this@TimerService) == task) TimerStore.finish(this@TimerService)
@@ -242,14 +249,16 @@ class TimerService : Service() {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         box.addView(time, wrap())
         box.addView(name, wrap())
-        box.addView(button)
+        box.addView(button, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, px(40)
+        ).apply { topMargin = px(8) })
 
         // اولین جای خالی: از پایین به بالا، بعد ستونِ بعدی
         val prefs = getSharedPreferences("floating_timer", Context.MODE_PRIVATE)
         val used = bubbles.values.map { it.params.x to it.params.y }
         var slot = 0
         fun slotX(n: Int) = px(120) * (n / 4)
-        fun slotY(n: Int) = px(185) + px(122) * (n % 4)
+        fun slotY(n: Int) = px(185) + px(136) * (n % 4)
         while (used.any { Math.abs(it.first - slotX(slot)) < px(60) && Math.abs(it.second - slotY(slot)) < px(90) }) slot++
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
