@@ -9,6 +9,7 @@ import 'comparison_table.dart';
 import 'decision_flash.dart';
 import 'mirror_cloud.dart';
 import 'peers_service.dart';
+import 'task_done.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
 
@@ -25,6 +26,13 @@ class _TodayViewState extends State<TodayView> {
   int? _start;
   String? _running; // کاری که تایمرش روشن است
   Sides? _sides;
+  Map<String, int> _finished = {}; // نقاط عطفِ تمام‌شده
+
+  /// کارهای در جریان (بدونِ تمام‌شده‌ها)
+  List<String> get _tasks => [
+        for (final t in widget.profile.needed)
+          if (!_finished.containsKey(t)) t,
+      ];
   int _idea = 0; // «پیشنهادِ دیگر»
   Timer? _tick;
   bool _flashing = false; // جلوی دو بار باز شدنِ فلش
@@ -57,12 +65,22 @@ class _TodayViewState extends State<TodayView> {
       await TwoPathsLog.setTimer(null);
       start = null;
     }
-    final task = start == null ? null : await TwoPathsLog.timerTask();
+    var task = start == null ? null : await TwoPathsLog.timerTask();
+    final finished = await TaskDone.load();
+    // تایمرِ کاری که تمام شده، متوقف می‌شود
+    if (start != null &&
+        (finished.containsKey(task) ||
+            widget.profile.needed.every(finished.containsKey))) {
+      await TwoPathsLog.setTimer(null);
+      start = null;
+      task = null;
+    }
     final goals = widget.profile.goals;
     final sides =
         await loadSides(widget.profile, goals[DateTime.now().day % goals.length]);
     if (!mounted) return;
     setState(() {
+      _finished = finished;
       _running = task;
       _sides = sides;
       _log = log;
@@ -155,13 +173,12 @@ class _TodayViewState extends State<TodayView> {
   bool _isDone(String task) => TwoPathsLog.tasksOf(_log?[TwoPathsLog.dayKey()])
       .containsKey(task);
 
-  String get _runningTask => widget.profile.needed.contains(_running)
-      ? _running!
-      : widget.profile.needed.first;
+  String get _runningTask =>
+      _tasks.contains(_running) ? _running! : _tasks.first;
 
   /// کارِ بعدی: چند کار نوبتی؛ اول آن‌که امروز تیک نخورده
   String get _nextTask {
-    final list = widget.profile.needed;
+    final list = _tasks;
     final d = DateTime.now().day % list.length;
     final order = [...list.sublist(d), ...list.sublist(0, d)];
     return order.firstWhere((t) => !_isDone(t), orElse: () => order.first);
@@ -209,7 +226,7 @@ class _TodayViewState extends State<TodayView> {
 
   Widget _mirror(WebPalette pal, int k) {
     final sides = _sides!;
-    final allDone = widget.profile.needed.every(_isDone);
+    final allDone = _tasks.every(_isDone);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -362,7 +379,9 @@ class _TodayViewState extends State<TodayView> {
     final steps = log.values
         .fold<int>(0, (s, v) => s + TwoPathsLog.tasksOf(v).length);
     final k = now.day % _sides!.dims.length;
-    final ideas = blendIdeas(_nextTask, p.liked);
+    final open = _tasks;
+    final ideas =
+        open.isEmpty ? const <String>[] : blendIdeas(_nextTask, p.liked);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -389,8 +408,20 @@ class _TodayViewState extends State<TodayView> {
           _chip('🔥 ${faNum(streak)} روز متوالی', const Color(0xFFC9701C)),
         ]),
         const SizedBox(height: 12),
-        _mirror(pal, k),
-        for (final t in p.needed) _taskCard(pal, t, k),
+        if (open.isEmpty)
+          _card(pal, _move, [
+            Text(
+                '🏁 همه‌ی کارهایت تکمیل شده‌اند.\nاز «دو آینده» گام بعدی را اضافه کن.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    height: 1.8,
+                    fontWeight: FontWeight.w800,
+                    color: pal.textMain)),
+          ])
+        else ...[
+          _mirror(pal, k),
+          for (final t in open) _taskCard(pal, t, k),
+        ],
         _card(pal, pal.panelBorder, [
           SizedBox(
             height: 130,
@@ -417,8 +448,10 @@ class _TodayViewState extends State<TodayView> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _stat(pal, 'تعهد هفته:', 'تمرین روزانه‌ی $_nextTask'),
-              const SizedBox(width: 10),
+              if (open.isNotEmpty) ...[
+                _stat(pal, 'تعهد هفته:', 'تمرین روزانه‌ی $_nextTask'),
+                const SizedBox(width: 10),
+              ],
               _stat(pal, 'مسیر اقدام:', '${faNum(steps)} گام برداشته‌شده'),
             ],
           ),
