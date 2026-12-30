@@ -548,6 +548,7 @@ class _VisualRowsState extends State<VisualRows> {
   int _haptic = -1; // آخرین پله‌ای که لرزش داده شده
   bool _curtain = false; // دکمه‌ی بالا: false = کنار هم، true = پرده
   final _curtains = <String>{}; // قاب‌هایی که در حالتِ پرده‌اند
+  final _closed = <String>{}; // در حالتِ پرده، با لمسِ طولانی کوچک شده‌اند
   final _split = <String, double>{}; // جای پرده‌ی هر قاب (سهمِ تصویرِ رکود)
   Map<String, String> _titles = {};
   Map<String, String> _captions = {};
@@ -952,35 +953,33 @@ class _VisualRowsState extends State<VisualRows> {
       }
     }
     setState(() {
+      _closed.remove(key);
       _curtains.add(key);
       _split[key] = v;
     });
   }
 
-  /// رها کردنِ پرده قاب را به مقایسه‌ی کنار هم برمی‌گرداند؛
-  /// فقط اگر تا لبه کشیده شود، همان‌جا می‌ماند (لمسِ دکمه برش می‌گرداند)
+  /// رها کردنِ پرده نزدیکِ لبه، آن را تا آخر می‌برد و همان‌جا نگه می‌دارد؛
+  /// برگرداندنش به وسط، قاب را به حالتِ اولش برمی‌گرداند
   void _endCurtain(String key) {
     final v = _split[key];
     if (v == null) return;
-    if (v <= 0.05 || v >= 0.95) {
+    if ((v - 0.5).abs() <= 0.05) {
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _curtains.remove(key);
+        _split.remove(key);
+      });
+    } else if (v <= 0.05 || v >= 0.95) {
       setState(() => _split[key] = v < 0.5 ? 0.0 : 1.0);
-    } else if (!_curtain) {
-      _closeCurtain(key);
     }
-  }
-
-  void _closeCurtain(String key) {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _curtains.remove(key);
-      _split.remove(key);
-    });
   }
 
   /// قابِ عکس + دایره‌ی وسط؛ کشیدنِ VS پرده را فعال می‌کند
   Widget _frame(WebPalette pal, int i, [int n = 0]) {
     final key = '$i#$n';
-    final open = _curtain || _curtains.contains(key);
+    final open = _curtains.contains(key) ||
+        (_curtain && !_closed.contains(key));
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       final p = open ? _split[key] ?? 0.5 : 0.5;
@@ -1002,7 +1001,17 @@ class _VisualRowsState extends State<VisualRows> {
           child: Center(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: open && !_curtain ? () => _closeCurtain(key) : null,
+              // لمسِ طولانی: برگشت به مقایسه‌ی کوچکِ کنار هم
+              onLongPress: open
+                  ? () {
+                      HapticFeedback.mediumImpact();
+                      setState(() {
+                        _closed.add(key);
+                        _curtains.remove(key);
+                        _split.remove(key);
+                      });
+                    }
+                  : null,
               onHorizontalDragStart: (d) => drag(d.globalPosition),
               onHorizontalDragUpdate: (d) => drag(d.globalPosition),
               onHorizontalDragEnd: (_) => _endCurtain(key),
@@ -1212,6 +1221,7 @@ class _VisualRowsState extends State<VisualRows> {
                 onSelectionChanged: (s) => setState(() {
                   _curtain = s.first;
                   _curtains.clear();
+                  _closed.clear();
                   _split.clear();
                 }),
               ),
