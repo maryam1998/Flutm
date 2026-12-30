@@ -20,7 +20,8 @@ class TwoPathsScreen extends StatefulWidget {
   State<TwoPathsScreen> createState() => _TwoPathsScreenState();
 }
 
-class _TwoPathsScreenState extends State<TwoPathsScreen> {
+class _TwoPathsScreenState extends State<TwoPathsScreen>
+    with WidgetsBindingObserver {
   TwoPathsProfile? _profile;
   bool _loading = true;
   bool _editing = false;
@@ -38,6 +39,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     _visualMode.dispose();
     super.dispose();
@@ -46,7 +48,14 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  /// باز و بسته شدنِ کیبورد
+  @override
+  void didChangeMetrics() {
+    if (widget.tabsAtBottom && mounted) setState(() {});
   }
 
   Future<void> _load() async {

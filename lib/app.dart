@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'screens/login_screen.dart';
 import 'screens/goal_gate.dart';
+import 'services/auth_service.dart';
 import 'screens/practice_tab.dart';
 import 'screens/shenakht/shenakht_tab.dart';
 import 'models/map_models.dart';
@@ -272,19 +273,21 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           ],
         ),
         ),
-        bottomNavigationBar: WebMainTabBar(
+        bottomNavigationBar: ListenableBuilder(
+          listenable: AuthService.instance,
+          builder: (context, _) => WebMainTabBar(
           index: _index,
           onTap: (i) {
             kMainTabIndex.value = i;
             setState(() => _index = i);
           },
-          items: const [
-            WebTabItem(
+          items: [
+            const WebTabItem(
               icon: Icons.psychology_outlined,
               selectedIcon: Icons.psychology,
               label: 'شناخت',
             ),
-            WebTabItem(
+            const WebTabItem(
               icon: Icons.hub_outlined,
               selectedIcon: Icons.hub,
               label: 'هدف گذاری',
@@ -292,9 +295,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             WebTabItem(
               icon: Icons.favorite_border,
               selectedIcon: Icons.favorite,
-              label: 'تمرین',
+              // برای مدیر این تب فقط «دوستان هم‌فرکانسی» است
+              label: canSeeDesertMap ? 'هم فرکانس' : 'تمرین',
             ),
           ],
+          ),
         ),
       ),
     );

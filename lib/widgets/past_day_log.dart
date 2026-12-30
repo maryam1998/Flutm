@@ -146,6 +146,8 @@ Future<void> logPastPurchase(
               TextField(
                 controller: r.price,
                 keyboardType: TextInputType.number,
+                // 400000 ← 400,000 تا شمردنِ صفرها راحت باشد
+                inputFormatters: [ThousandsInputFormatter()],
                 decoration: const InputDecoration(
                     labelText: 'مبلغ',
                     isDense: true,
