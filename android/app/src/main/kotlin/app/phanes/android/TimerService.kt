@@ -170,9 +170,9 @@ class TimerService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-            x = px(16)
-            y = px(120)
+            gravity = Gravity.BOTTOM or Gravity.RIGHT
+            x = 0
+            y = px(185)
         }
         // با انگشت جابه‌جا می‌شود
         var dx = 0f
@@ -180,12 +180,12 @@ class TimerService : Service() {
         box.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    dx = e.rawX - params.x
-                    dy = e.rawY - params.y
+                    dx = e.rawX + params.x
+                    dy = e.rawY + params.y
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = (e.rawX - dx).toInt()
-                    params.y = (e.rawY - dy).toInt()
+                    params.x = (dx - e.rawX).toInt()
+                    params.y = (dy - e.rawY).toInt()
                     manager.updateViewLayout(box, params)
                 }
             }
