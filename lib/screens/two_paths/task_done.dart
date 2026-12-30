@@ -65,11 +65,13 @@ class DoneTaskRow extends StatelessWidget {
     required this.days,
     required this.onReopen,
     required this.onEditDate,
+    this.note,
   });
 
   final String title;
   final int doneAt, days;
   final VoidCallback onReopen, onEditDate;
+  final String? note; // مثلاً بُعدِ مرتبط
 
   @override
   Widget build(BuildContext context) {
@@ -99,6 +101,9 @@ class DoneTaskRow extends StatelessWidget {
               Text(
                   'تکمیل شد ✓  $date${days > 0 ? '  •  ${faNum(days)} روز پیگیری' : ''}',
                   style: TextStyle(fontSize: 12, color: pal.textDim)),
+              if (note != null)
+                Text(note!,
+                    style: TextStyle(fontSize: 12, color: pal.textDim)),
             ],
           ),
         ),

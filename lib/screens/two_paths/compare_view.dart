@@ -32,6 +32,7 @@ class _CompareViewState extends State<CompareView> {
   static const _goalTasksKey = 'two_paths_goal_tasks_v1';
   Map<String, dynamic> _dimEdits = {};
   Map<String, dynamic> _doorEdits = {};
+  Map<String, int> _done = {}; // کارهای یک‌باره‌ی تمام‌شده
 
   @override
   void initState() {
@@ -60,6 +61,7 @@ class _CompareViewState extends State<CompareView> {
 
     _dimEdits = read(_dimEditsKey);
     _doorEdits = read(_doorsKey);
+    _done = await TaskDone.load();
     if (!mounted) return;
     setState(() {
       _log = log;
@@ -238,8 +240,7 @@ class _CompareViewState extends State<CompareView> {
     if (res.delete) {
       _links.remove(task);
       await _saveLinks();
-      final done = await TaskDone.load();
-      if (done.remove(task) != null) await TaskDone.save(done);
+      if (_done.remove(task) != null) await TaskDone.save(_done);
       await widget.onProfile(
           _withNeeded(needed.where((t) => t != task).toList()));
       return;
@@ -274,11 +275,10 @@ class _CompareViewState extends State<CompareView> {
     final links = _links.remove(from);
     if (links != null) _links[to] = links;
     await _saveLinks();
-    final done = await TaskDone.load();
-    final at = done.remove(from);
+    final at = _done.remove(from);
     if (at != null) {
-      done[to] = at;
-      await TaskDone.save(done);
+      _done[to] = at;
+      await TaskDone.save(_done);
     }
 
     final prefs = await AppPrefs.getInstance();
@@ -338,6 +338,18 @@ class _CompareViewState extends State<CompareView> {
           'added': added,
         });
     await _saveJson(_doorsKey, _doorEdits);
+  }
+
+  /// at == null یعنی بازگشت به «در جریان»
+  Future<void> _setDone(String task, DateTime? at) async {
+    setState(() {
+      if (at == null) {
+        _done.remove(task);
+      } else {
+        _done[task] = at.millisecondsSinceEpoch;
+      }
+    });
+    await TaskDone.save(_done);
   }
 
   static int _min(Object? v) =>
@@ -469,6 +481,20 @@ class _CompareViewState extends State<CompareView> {
         );
 
     final doors = _doors();
+    // تازه‌ترین اول
+    final finished = [
+      for (final t in p.needed)
+        if (_done.containsKey(t)) t,
+    ]..sort((a, b) => _done[b]!.compareTo(_done[a]!));
+    int finishedIn(int dim) =>
+        finished.where((t) => _links[t]?.contains(dim) ?? false).length;
+    String dimsOf(String task) {
+      final names = [
+        for (final d in dims)
+          if (_links[task]?.contains(d.id) ?? false) d.title,
+      ];
+      return names.isEmpty ? 'بُعدی وصل نیست' : 'بُعد: ${names.join('، ')}';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -539,6 +565,10 @@ class _CompareViewState extends State<CompareView> {
                 dimValue(d.id) == null ? 'کاری وصل نیست' : pct(dimValue(d.id)!),
                 () => _editDim(d)),
             Text(d.desc, style: dim),
+            if (finishedIn(d.id) > 0)
+              Text('✅ ${faNum(finishedIn(d.id))} نقطه عطف انجام شده',
+                  style: dim.copyWith(
+                      color: move, fontWeight: FontWeight.w800)),
           ],
           addButton('افزودنِ بُعد', () => _editDim(null)),
         ]),
@@ -618,6 +648,26 @@ class _CompareViewState extends State<CompareView> {
           ),
           Text('۷ روزِ اخیر (آخری: امروز)', style: dim),
         ]),
+        if (finished.isNotEmpty)
+          card([
+            Text('🏁 نقاط عطف انجام‌شده (${faNum(finished.length)})',
+                style: title),
+            for (final t in finished)
+              DoneTaskRow(
+                key: ValueKey('milestone-$t'),
+                title: t,
+                doneAt: _done[t]!,
+                days: log.values
+                    .where((v) => TwoPathsLog.tasksOf(v).containsKey(t))
+                    .length,
+                note: dimsOf(t),
+                onReopen: () => _setDone(t, null),
+                onEditDate: () async {
+                  final d = await pickDoneDate(context);
+                  if (d != null && mounted) await _setDone(t, d);
+                },
+              ),
+          ], border: move),
         const PeersCard(),
         card([
           Text('تو و «خودِ عقب‌مانده»، پایانِ ۶ ماه', style: title),
