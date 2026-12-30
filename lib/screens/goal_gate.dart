@@ -67,7 +67,7 @@ class _AdminGoalsState extends State<_AdminGoals> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _page(!_desert, const TwoPathsScreen()),
+              _page(!_desert, const TwoPathsScreen(tabsAtBottom: true)),
               if (_desertBuilt) _page(_desert, const MapTab()),
             ],
           ),

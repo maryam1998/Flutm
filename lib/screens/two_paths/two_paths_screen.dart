@@ -11,7 +11,10 @@ import 'two_paths_data.dart';
 
 /// طرحِ «دو مسیر» — مرحله‌ی ۱: تنظیم اولیه و صفحه‌ی دو آینده.
 class TwoPathsScreen extends StatefulWidget {
-  const TwoPathsScreen({super.key});
+  const TwoPathsScreen({super.key, this.tabsAtBottom = false});
+
+  /// نوارِ «خانه، دو آینده، ...» پایینِ صفحه باشد (فقط برای مدیر)
+  final bool tabsAtBottom;
   @override
   State<TwoPathsScreen> createState() => _TwoPathsScreenState();
 }
@@ -122,7 +125,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
             ? const Center(child: CircularProgressIndicator())
             : Column(
                 children: [
-                  if (_profile != null) _tabs(pal, form ? 2 : _tabOfView),
+                  if (_profile != null && !widget.tabsAtBottom)
+                    _tabs(pal, form ? 2 : _tabOfView),
                   Expanded(
                     child: ListView(
                       // هر تب از بالای صفحه شروع شود
@@ -149,6 +153,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                             ],
                     ),
                   ),
+                  if (_profile != null && widget.tabsAtBottom)
+                    _tabs(pal, form ? 2 : _tabOfView),
                 ],
               ),
       ),
@@ -194,7 +200,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     ];
     const on = Color(0xFF178A7C);
     return Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      margin: EdgeInsets.fromLTRB(10, widget.tabsAtBottom ? 6 : 0, 10, 8),
       decoration: BoxDecoration(
         color: pal.panelBg,
         borderRadius: BorderRadius.circular(16),
