@@ -2,9 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'mirror_video.dart';
+
 /// یک عکسِ نمایشگر: یا [bytes] (عکسِ کاربر) یا [scene] (تصویرِ آماده)
 class ViewerPhoto {
-  const ViewerPhoto({this.bytes, this.scene, this.caption = ''});
+  const ViewerPhoto({this.bytes, this.scene, this.video, this.caption = ''});
+  final String? video; // مرجعِ ویدیوی کاربر
   final Uint8List? bytes;
   final Widget? scene;
   final String caption;
@@ -164,6 +167,8 @@ class _ZoomPageState extends State<_ZoomPage> {
   @override
   Widget build(BuildContext context) {
     final bytes = widget.photo.bytes;
+    final video = widget.photo.video;
+    if (video != null) return MirrorVideo(video, full: true);
     return GestureDetector(
       onDoubleTapDown: (d) => _tap = d.localPosition,
       onDoubleTap: _doubleTap,

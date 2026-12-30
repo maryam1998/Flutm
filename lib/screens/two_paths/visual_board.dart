@@ -10,9 +10,11 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../services/app_prefs.dart';
 import '../../services/media_blob.dart';
+import '../../services/media_kind.dart';
 import '../../services/webp.dart';
 import '../../theme/web_palette.dart';
 import 'mirror_cloud.dart';
+import 'mirror_video.dart';
 import 'photo_viewer.dart';
 import 'visual_scenes.dart';
 
@@ -118,6 +120,8 @@ final _byteCache = <String, Uint8List>{};
 
 /// بایت‌های عکس از حافظه؛ بارِ اول از دستگاه
 Future<Uint8List?> mirrorBytes(String ref) async {
+  // ویدیو هیچ‌وقت کامل در حافظه خوانده نمی‌شود
+  if (isMirrorVideo(ref)) return null;
   final hit = _byteCache[ref];
   if (hit != null) return hit;
   final b = await MediaBlob.readBytes(ref);
@@ -158,6 +162,7 @@ Widget? mirrorPicture(String? value, Uint8List? bytes) {
     }
     return null;
   }
+  if (isMirrorVideo(value)) return MirrorVideo(value);
   if (bytes == null) return null;
   return Image.memory(bytes,
       fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 900);
@@ -282,6 +287,29 @@ Future<void> _pick(BuildContext context, String goal, String slot,
   }
 }
 
+Future<void> _pickVideo(BuildContext context, String goal, String slot,
+    ImageSource source) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final f = await ImagePicker().pickVideo(source: source);
+    if (f == null) return;
+    var ext = MediaKind.extOf(f.name);
+    if (ext.isEmpty) ext = MediaKind.extOf(f.path);
+    if (ext.isNotEmpty && !MediaKind.videoExts.contains(ext)) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('این نوع ویدیو پشتیبانی نمی‌شود')));
+      return;
+    }
+    // فایل مستقیم در پوشه‌ی برنامه کپی می‌شود
+    final ref =
+        await MediaBlob.saveXFile(f, mime: MediaKind.mimeOfVideo(f.name));
+    await setMirrorImage(goal, slot, ref);
+  } catch (e) {
+    debugPrint('mirror video pick failed: $e');
+    messenger.showSnackBar(const SnackBar(content: Text('ویدیو اضافه نشد')));
+  }
+}
+
 /// منوی عکسِ یک قاب: گالری، دوربین، کتابخانه، پرامپت، حذف.
 /// بعد از برگشت، تصویرها را دوباره بخوان (اگر چیزی عوض نشده باشد هم بی‌ضرر است).
 Future<void> editMirrorImage(
@@ -341,11 +369,14 @@ Future<void> editMirrorImage(
               item('gallery', Icons.photo_library_outlined, 'آپلود از گالری'),
               if (canCamera)
                 item('camera', Icons.photo_camera_outlined, 'گرفتن با دوربین'),
+              item('video', Icons.video_library_outlined, 'آپلود ویدیو از گالری'),
+              if (canCamera)
+                item('record', Icons.videocam_outlined, 'ضبطِ ویدیو با دوربین'),
               item('library', Icons.collections_outlined,
                   'انتخاب از کتابخانه‌ی آماده'),
               item('prompt', Icons.auto_awesome_outlined,
                   'ساخت تصویر با پرامپت'),
-              if (has) item('delete', Icons.delete_outline, 'حذف تصویر'),
+              if (has) item('delete', Icons.delete_outline, 'حذف تصویر / ویدیو'),
             ]),
           ),
         ),
@@ -366,6 +397,10 @@ Future<void> editMirrorImage(
       await _pickMany(context, goal, slot, replace: has);
     case 'camera':
       await _pick(context, goal, slot, ImageSource.camera);
+    case 'video':
+      await _pickVideo(context, goal, slot, ImageSource.gallery);
+    case 'record':
+      await _pickVideo(context, goal, slot, ImageSource.camera);
     case 'library':
       await _library(context, goal, slot, dim, act);
     case 'prompt':
@@ -654,6 +689,7 @@ class _VisualRowsState extends State<VisualRows> {
           photos.add(ViewerPhoto(
             bytes: scene ? null : _bytes[value],
             scene: scene ? picture : null,
+            video: isMirrorVideo(value) ? value : null,
             caption: _captions[_slot(r, a, k)] ?? '',
           ));
         }
@@ -765,7 +801,12 @@ class _VisualRowsState extends State<VisualRows> {
                 onDragStarted: _startDrag,
                 onDragUpdate: _moveDrag,
                 onDragEnd: (_) => _scroller?.stopAutoScroll(),
-                feedback: _dragFeedback(picture),
+                feedback: _dragFeedback(isMirrorVideo(value)
+                    ? const ColoredBox(
+                        color: Colors.black87,
+                        child: Icon(Icons.videocam, color: Colors.white),
+                      )
+                    : picture),
                 childWhenDragging: Opacity(opacity: 0.3, child: child),
                 child: child,
               );
@@ -1134,7 +1175,7 @@ class _VisualRowsState extends State<VisualRows> {
                     onPressed: () => _add(i, act),
                     icon: const Icon(Icons.add_photo_alternate_outlined,
                         size: 18),
-                    label: Text(act ? 'عکسِ اقدام' : 'عکسِ رکود',
+                    label: Text(act ? 'عکس/فیلمِ اقدام' : 'عکس/فیلمِ رکود',
                         textDirection: TextDirection.rtl),
                   ),
                 ),

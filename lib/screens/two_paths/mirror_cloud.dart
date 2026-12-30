@@ -9,6 +9,7 @@ import '../../services/media_blob.dart';
 import '../../services/supabase_config.dart';
 import '../../services/webp.dart';
 import 'comparison_table.dart';
+import 'mirror_video.dart';
 import 'peers_service.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
@@ -126,6 +127,8 @@ class MirrorCloud {
           final column = side == 'act' ? 'act_url' : 'stay_url';
           final id = '$gh|$dh|$side';
           final l = local[slot];
+          // ویدیو فقط روی همین دستگاه می‌ماند
+          if (isMirrorVideo(l)) continue;
           final remote = cloud['$gh|$dh']?[column] as String?;
           final last = base[id] as Map?;
           final bool push;
