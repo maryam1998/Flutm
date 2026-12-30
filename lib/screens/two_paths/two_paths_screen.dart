@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../state/background_store.dart';
 import '../../theme/web_palette.dart';
 import '../settings_sheet.dart';
+import 'admin_practice.dart';
 import 'compare_view.dart';
 import 'comparison_table.dart';
 import 'today_view.dart';
@@ -32,6 +33,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   int _minutes = 7;
   final _scroll = ScrollController();
   final _visualMode = ValueNotifier<bool>(false);
+  int? _practice; // صفحه‌ی تمرینِ باز (فقط مدیر)
+  final _practiceBuilt = <int>{};
 
   @override
   void dispose() {
@@ -106,11 +109,42 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     final pal = WebPalette.of(context);
     final hasBg = context.watch<BackgroundStore>().overridesBackdrop;
     final form = _profile == null || _editing;
+    // با باز شدنِ کیبورد، نوارهای پایینِ مدیر کنار می‌روند
+    final keyboard = View.of(context).viewInsets.bottom > 0;
+    final Widget list = ListView(
+      // هر تب از بالای صفحه شروع شود
+      key: ValueKey(form ? -1 : _view),
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
+      children: _loading
+          ? const []
+          : form
+              ? _formItems(pal)
+              : [
+                  // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
+                  if (_view == 0) TodayView(profile: _profile!),
+                  if (_view == 1)
+                    CompareView(profile: _profile!, onProfile: _setProfile),
+                  if (_view == 2) ...[
+                    ComparisonTable(
+                        profile: _profile!,
+                        onProfile: _setProfile,
+                        visualMode:
+                            widget.tabsAtBottom ? _visualMode : null),
+                    OutlinedButton(
+                      onPressed: _edit,
+                      child: const Text('ویرایش پاسخ‌ها'),
+                    ),
+                  ],
+                ],
+    );
     return ColoredBox(
       color: hasBg ? Colors.transparent : pal.bg2,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: _practice != null
+            ? null
+            : AppBar(
           title: Text(form
               ? 'تنظیم اولیه'
               : const ['خانه', 'پیشرفت', 'دو آینده: جدول مقایسه'][_view]),
@@ -130,39 +164,43 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                   if (_profile != null && !widget.tabsAtBottom)
                     _tabs(pal, form ? 2 : _tabOfView),
                   Expanded(
-                    child: ListView(
-                      // هر تب از بالای صفحه شروع شود
-                      key: ValueKey(form ? -1 : _view),
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
-                      children: form
-                          ? _formItems(pal)
-                          : [
-                              // تایمر ذخیره می‌شود و با برگشتن ادامه دارد
-                              if (_view == 0) TodayView(profile: _profile!),
-                              if (_view == 1)
-                                CompareView(
-                                    profile: _profile!,
-                                    onProfile: _setProfile),
-                              if (_view == 2) ...[
-                                ComparisonTable(
-                                    profile: _profile!,
-                                    onProfile: _setProfile,
-                                    visualMode: widget.tabsAtBottom
-                                        ? _visualMode
-                                        : null),
-                                OutlinedButton(
-                                  onPressed: _edit,
-                                  child: const Text('ویرایش پاسخ‌ها'),
-                                ),
-                              ],
+                    child: !widget.tabsAtBottom
+                        ? list
+                        : IndexedStack(
+                            sizing: StackFit.expand,
+                            index: _practice == null ? 0 : _practice! + 1,
+                            children: [
+                              list,
+                              for (var i = 0; i < 4; i++)
+                                _practiceBuilt.contains(i)
+                                    ? TickerMode(
+                                        enabled: _practice == i,
+                                        child: AdminPracticePage(
+                                            page: i,
+                                            onOpenStore: () =>
+                                                _openPractice(1)),
+                                      )
+                                    : const SizedBox.shrink(),
                             ],
-                    ),
+                          ),
                   ),
-                  if (widget.tabsAtBottom && !form && _view == 2)
-                    _visualButton(),
-                  if (_profile != null && widget.tabsAtBottom)
-                    _tabs(pal, form ? 2 : _tabOfView),
+                  if (widget.tabsAtBottom && !keyboard)
+                    AdminPracticeRow(
+                      active: _practice,
+                      onTap: _openPractice,
+                      center: _visualButton(),
+                      color: pal.panelBg,
+                      borderColor: pal.panelBorder,
+                      dimColor: pal.textDim,
+                    ),
+                  if (_profile != null && widget.tabsAtBottom && !keyboard)
+                    _tabs(
+                        pal,
+                        _practice != null
+                            ? -1
+                            : form
+                                ? 2
+                                : _tabOfView),
                 ],
               ),
       ),
@@ -177,6 +215,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
       showSettingsSheet(context);
       return;
     }
+    if (_practice != null) setState(() => _practice = null);
     if (tab == 2) {
       if (!_editing) _edit();
       return;
@@ -198,12 +237,20 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     }
   }
 
-  /// دکمه‌ی دایره‌ایِ «نمای تصویری» بالای نوار
-  Widget _visualButton() => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: ValueListenableBuilder<bool>(
+  void _openPractice(int page) {
+    setState(() {
+      _practice = page;
+      _practiceBuilt.add(page);
+    });
+  }
+
+  /// دکمه‌ی دایره‌ایِ «نمای تصویری» وسطِ ردیف
+  Widget _visualButton() => ValueListenableBuilder<bool>(
           valueListenable: _visualMode,
-          builder: (context, visual, _) {
+          builder: (context, on, _) {
+            // فقط وقتی جدول دیده می‌شود، دکمه «جدول متنی» می‌شود
+            final onTable = _practice == null && !_editing && _view == 2;
+            final visual = on && onTable;
             final colors = Theme.of(context).colorScheme;
             return Material(
               color: colors.secondaryContainer,
@@ -211,7 +258,17 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                   side: BorderSide(color: Color(0xFFC9972F), width: 1.5)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => _visualMode.value = !visual,
+                onTap: () async {
+                  // پاسخ‌های کاملِ «اهداف» گم نشوند
+                  if (_editing && _ready) await _save();
+                  if (!mounted) return;
+                  setState(() {
+                    _practice = null;
+                    _editing = false;
+                    _view = 2;
+                  });
+                  _visualMode.value = !visual;
+                },
                 child: SizedBox(
                   width: 72,
                   height: 72,
@@ -238,7 +295,6 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
               ),
             );
           },
-        ),
       );
 
   Widget _tabs(WebPalette pal, int active) {

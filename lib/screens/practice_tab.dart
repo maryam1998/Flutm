@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/auth_service.dart';
 import '../state/background_store.dart';
 import '../widgets/dark_adapt.dart';
 import '../widgets/paywall.dart';
@@ -8,6 +9,7 @@ import '../widgets/web_tab_bars.dart';
 
 import 'beliefs_tab.dart';
 import 'friends_tab.dart';
+import 'goal_gate.dart';
 import 'gratitude_tab.dart';
 import 'home_tab.dart';
 import 'neuro_signal_tab.dart';
@@ -51,6 +53,20 @@ class _PracticeTabState extends State<PracticeTab> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AuthService.instance,
+      // مدیر: چهار صفحه‌ی تمرین به «هدف گذاری» رفته‌اند؛ اینجا فقط دوستان
+      builder: (context, _) => canSeeDesertMap
+          ? const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: PremiumGate(
+                  title: 'دوستان هم‌فرکانسی', child: FriendsTab()),
+            )
+          : _tabs(context),
+    );
+  }
+
+  Widget _tabs(BuildContext context) {
     // وب: #grat-root پس‌زمینه‌ی --paper دارد (سفید)، ولی وقتی پس‌زمینه‌ی
     // دلخواه (تصویر/ویدیو) فعاله شفاف می‌شه (body.bg-mode-image #grat-root).
     // محتوای زیرتب‌ها فعلاً روشنه، پس در تم تاریک همون کرم قبلی می‌مونه.

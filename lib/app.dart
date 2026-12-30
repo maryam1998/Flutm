@@ -175,7 +175,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final m = kMessengerKey.currentState;
     if (m == null || !mounted) return;
     final goals = kind == ReminderKind.goals;
-    final tab = goals ? 1 : 2;
+    // برای مدیر، صفحه‌های تمرین داخلِ «هدف گذاری» هستند
+    final tab = goals || canSeeDesertMap ? 1 : 2;
     m.hideCurrentMaterialBanner();
     m.showMaterialBanner(MaterialBanner(
       backgroundColor: const Color(0xFFF1FAF8),
