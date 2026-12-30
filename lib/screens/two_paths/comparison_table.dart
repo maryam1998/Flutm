@@ -210,6 +210,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
   bool _tasksOpen = true;
   Map<String, int> _done = {}; // کارهای یک‌باره‌ی تمام‌شده
   bool _doneOpen = false;
+  Map<String, Set<int>> _links = {}; // کار → بُعدهای وصل‌شده (از «پیشرفت»)
   // نمای تصویری به‌جای جدولِ متنی
   late final ValueNotifier<bool> _mode =
       widget.visualMode ?? ValueNotifier(false);
@@ -266,9 +267,15 @@ class _ComparisonTableState extends State<ComparisonTable> {
           e.key: {for (final x in e.value as List) x.toString()},
     };
     final done = await TaskDone.load();
+    final links = <String, Set<int>>{
+      for (final e in (await _stored('two_paths_dims_v1')).entries)
+        if (e.value is List)
+          e.key: {for (final i in e.value as List) (i as num).toInt()},
+    };
     if (!mounted || profile != widget.profile) return;
     setState(() {
       _done = done;
+      _links = links;
       _hidden = hidden;
       _goalTasks = goalTasks;
       _all = all;
@@ -301,6 +308,26 @@ class _ComparisonTableState extends State<ComparisonTable> {
     setState(() => _done = map);
     await TaskDone.save(map);
   }
+
+  /// تیکِ نهایی: ثبت، پیامِ جشن و در صورتِ خواستن، گامِ بعدی
+  Future<void> _finishTask(String goal, String task) async {
+    await _setDone(task, DateTime.now());
+    if (!mounted) return;
+    final addNext = await celebrateDone(context, task, [
+      for (var i = 0; i < _dims.length; i++)
+        if (_links[task]?.contains(i) ?? false) _dims[i],
+    ]);
+    if (addNext && mounted) await _addTask(goal);
+  }
+
+  /// بُعدهایی (شماره‌ی سطر) که در این هدف نقطه عطفِ انجام‌شده دارند.
+  /// سطرهای «ترسِ خودت» شامل نمی‌شوند.
+  Set<int> _doneDims(String goal) => {
+        for (final t in _tasksFor(goal))
+          if (_done.containsKey(t))
+            for (final i in _links[t] ?? const <int>{})
+              if (i < _dims.length) i,
+      };
 
   Future<void> _editDoneDate(String task) async {
     final d = await pickDoneDate(context);
@@ -692,6 +719,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             ),
           ],
         );
+    final marked = _doneDims(goal);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -709,7 +737,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
               decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: line))),
               child: _twoCells(
-                  cell('${sides.act[i]}\n(${sides.dims[i]})', actTint),
+                  cell(
+                      '${sides.act[i]}\n(${sides.dims[i]}${marked.contains(i) ? ' ✅' : ''})',
+                      actTint),
                   cell(sides.no[i], noTint),
                   line),
             ),
@@ -740,6 +770,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
       line: line,
       onEditRow: (i) => _editRow(goal, i),
       hidden: _hidden[goal] ?? const {},
+      marked: _doneDims(goal),
       onDeleteRow: (i) => _deleteRow(goal,
           mirrorRowKeys(widget.profile, goal, sides)[i], sides.dims[i]),
     );
@@ -947,7 +978,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: _move),
-              onPressed: () => _setDone(task, DateTime.now()),
+              onPressed: () => _finishTask(goal, task),
               icon: const Icon(Icons.task_alt, size: 16),
               label: const Text('این کار کامل تمام شد',
                   style: TextStyle(fontSize: 12)),

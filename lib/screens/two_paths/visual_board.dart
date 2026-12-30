@@ -528,6 +528,7 @@ class VisualRows extends StatefulWidget {
     required this.onEditRow,
     required this.hidden,
     required this.onDeleteRow,
+    this.marked = const {},
   });
 
   final String goal;
@@ -537,6 +538,7 @@ class VisualRows extends StatefulWidget {
   final void Function(int) onEditRow;
   final Set<String> hidden; // کلیدِ سطرهای حذف‌شده
   final void Function(int) onDeleteRow;
+  final Set<int> marked; // سطرهایی که نقطه عطفِ انجام‌شده دارند
 
   @override
   State<VisualRows> createState() => _VisualRowsState();
@@ -1139,7 +1141,7 @@ class _VisualRowsState extends State<VisualRows> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
-                            '$emoji ${_titles[widget.rowKeys[i]] ?? widget.dims[i]}',
+                            '$emoji ${_titles[widget.rowKeys[i]] ?? widget.dims[i]}${widget.marked.contains(i) ? ' ✅' : ''}',
                             textAlign: TextAlign.center,
                             textDirection: TextDirection.rtl,
                             style: TextStyle(

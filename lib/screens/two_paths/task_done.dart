@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
@@ -54,6 +55,57 @@ Future<DateTime?> pickDoneDate(BuildContext context) {
       ),
     ),
   );
+}
+
+/// پیامِ جشنِ تکمیل. true یعنی «افزودن گام بعدی»
+Future<bool> celebrateDone(
+    BuildContext context, String task, List<String> dims) async {
+  HapticFeedback.mediumImpact();
+  final next = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.elasticOut,
+                builder: (_, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child: const Text('🎉', style: TextStyle(fontSize: 56)),
+              ),
+              const SizedBox(height: 10),
+              const Text('یک نقطه عطف ثبت شد',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text('«$task» کامل شد ✓',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(height: 1.7)),
+              Text(
+                  dims.isEmpty
+                      ? 'برای دیدنِ ✅ در جدول، این کار را در «پیشرفت» به یک بُعد وصل کن.'
+                      : '✅ ${dims.join('، ')}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, height: 1.7)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('افزودن گام بعدی')),
+        ],
+      ),
+    ),
+  );
+  return next ?? false;
 }
 
 /// ردیفِ فشرده‌ی کارِ تمام‌شده
