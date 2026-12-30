@@ -96,21 +96,16 @@ class TimerService : Service() {
         return START_STICKY
     }
 
-    /** رنگِ دکمه مثلِ دسته‌ی کار: اصلی سبز، وقفه کرم، اسکرول بنفش */
+    /** رنگِ دکمه مثلِ دسته‌ی کار: اصلی سبز، وقفه نارنجی، اسکرول بنفش */
     private fun paint(task: String) {
         val box = bubble as? LinearLayout ?: return
         val branch = task.substringAfter(" › ", "")
         val pause = branch.startsWith("⏸")
         val scroll = branch.startsWith("📱")
-        val background = box.background as GradientDrawable
-        background.setColor(
-            Color.parseColor(if (pause) "#F5FFF8E1" else if (scroll) "#EE7E22CE" else "#EE178A7C")
+        // متن همیشه سفید؛ فقط پس‌زمینه عوض می‌شود
+        (box.background as GradientDrawable).setColor(
+            Color.parseColor(if (pause) "#EED97706" else if (scroll) "#EE7E22CE" else "#EE178A7C")
         )
-        // روی کرم، خطِ دور تا دکمه در صفحه‌ی روشن گم نشود
-        val line = (2 * resources.displayMetrics.density).toInt()
-        background.setStroke(if (pause) line else 0, Color.parseColor("#D97706"))
-        val ink = if (pause) Color.parseColor("#92400E") else Color.WHITE
-        for (i in 0 until box.childCount) (box.getChildAt(i) as? TextView)?.setTextColor(ink)
     }
 
     override fun onDestroy() {
