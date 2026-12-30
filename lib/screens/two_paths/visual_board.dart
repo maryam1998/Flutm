@@ -957,20 +957,24 @@ class _VisualRowsState extends State<VisualRows> {
     });
   }
 
-  /// رها کردنِ پرده نزدیکِ لبه، آن را تا آخر می‌برد و همان‌جا نگه می‌دارد؛
-  /// برگرداندنش به وسط، قاب را به حالتِ اولش برمی‌گرداند
+  /// رها کردنِ پرده قاب را به مقایسه‌ی کنار هم برمی‌گرداند؛
+  /// فقط اگر تا لبه کشیده شود، همان‌جا می‌ماند (لمسِ دکمه برش می‌گرداند)
   void _endCurtain(String key) {
     final v = _split[key];
     if (v == null) return;
-    if ((v - 0.5).abs() <= 0.05) {
-      HapticFeedback.mediumImpact();
-      setState(() {
-        _curtains.remove(key);
-        _split.remove(key);
-      });
-    } else if (v <= 0.05 || v >= 0.95) {
+    if (v <= 0.05 || v >= 0.95) {
       setState(() => _split[key] = v < 0.5 ? 0.0 : 1.0);
+    } else if (!_curtain) {
+      _closeCurtain(key);
     }
+  }
+
+  void _closeCurtain(String key) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _curtains.remove(key);
+      _split.remove(key);
+    });
   }
 
   /// قابِ عکس + دایره‌ی وسط؛ کشیدنِ VS پرده را فعال می‌کند
@@ -998,6 +1002,7 @@ class _VisualRowsState extends State<VisualRows> {
           child: Center(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
+              onTap: open && !_curtain ? () => _closeCurtain(key) : null,
               onHorizontalDragStart: (d) => drag(d.globalPosition),
               onHorizontalDragUpdate: (d) => drag(d.globalPosition),
               onHorizontalDragEnd: (_) => _endCurtain(key),
@@ -1009,15 +1014,16 @@ class _VisualRowsState extends State<VisualRows> {
                   child: open
                       ? _round(
                           pal,
-                          Icon(Icons.code, size: 28, color: pal.textMain),
-                          size: 56)
+                          Icon(Icons.code, size: 20, color: pal.textMain),
+                          size: 36)
                       : _round(
                           pal,
                           Text('VS',
                               style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.w900,
-                                  color: pal.textMain))),
+                                  color: pal.textMain)),
+                          size: 26),
                 ),
               ),
             ),
