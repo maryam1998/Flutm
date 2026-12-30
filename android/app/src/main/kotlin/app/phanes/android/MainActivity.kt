@@ -23,12 +23,19 @@ class MainActivity : FlutterActivity() {
                     "start" -> result.success(startTimer(call.argument<String>("task") ?: ""))
                     "stop" -> {
                         TimerStore.finish(this)
-                        stopService(Intent(this, TimerService::class.java))
+                        // دکمه‌ها روی صفحه می‌مانند تا ✕ زده شود
+                        if (TimerStore.pinned(this).isEmpty()) {
+                            stopService(Intent(this, TimerService::class.java))
+                        } else {
+                            runService()
+                        }
                         result.success(null)
                     }
                     "state" -> {
                         // اگر سیستم سرویس را بسته باشد، با باز شدنِ برنامه برمی‌گردد
-                        if (call.argument<Boolean>("revive") == true && TimerStore.task(this) != null) {
+                        if (call.argument<Boolean>("revive") == true &&
+                            (TimerStore.task(this) != null || TimerStore.pinned(this).isNotEmpty())
+                        ) {
                             runService()
                         }
                         result.success(
