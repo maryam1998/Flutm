@@ -219,12 +219,11 @@ class TimerService : Service() {
             }
         }
         val time = label(20f).apply { setPadding(px(7), 0, px(7), 0) }
-        // پهنای دکمه همیشه به اندازه‌ی زمان؛ اسمِ بلند با … کوتاه می‌شود
+        // کارِ مادر و زیرشاخه با هم («زبان › 📱 اینستاگرام»)؛ اسمِ بلند در دو سطر
         val name = label(12f).apply {
-            // فقط اسمِ خودِ زیرشاخه (بدون کارِ مادر و ایموجی)
-            text = if (branch.isEmpty()) task else branch.substringAfter(" ")
-            maxWidth = time.paint.measureText("۰۰:۰۰:۰۰").toInt()
-            maxLines = 1
+            text = task
+            maxWidth = px(150)
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         // دکمه‌ی پهنِ نیمه‌شفاف
@@ -257,8 +256,8 @@ class TimerService : Service() {
         val prefs = getSharedPreferences("floating_timer", Context.MODE_PRIVATE)
         val used = bubbles.values.map { it.params.x to it.params.y }
         var slot = 0
-        fun slotX(n: Int) = px(120) * (n / 4)
-        fun slotY(n: Int) = px(185) + px(136) * (n % 4)
+        fun slotX(n: Int) = px(175) * (n / 4)
+        fun slotY(n: Int) = px(185) + px(154) * (n % 4)
         while (used.any { Math.abs(it.first - slotX(slot)) < px(60) && Math.abs(it.second - slotY(slot)) < px(90) }) slot++
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
