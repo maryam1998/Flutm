@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
@@ -62,6 +63,7 @@ class TaskBranches extends StatefulWidget {
 
 class _TaskBranchesState extends State<TaskBranches> {
   List<String> _ids = [];
+  EdgeDraggingAutoScroller? _scroller;
 
   @override
   void initState() {
@@ -104,6 +106,63 @@ class _TaskBranchesState extends State<TaskBranches> {
     await renameTimerData(id, next);
     if (mounted) await _save([for (final x in _ids) x == id ? next : x]);
   }
+
+  /// زیرشاخه‌ی کشیده‌شده جای زیرشاخه‌ی مقصد می‌نشیند
+  Future<void> _move(String id, String target) async {
+    final list = [..._ids];
+    final from = list.indexOf(id), to = list.indexOf(target);
+    if (from < 0 || to < 0 || from == to) return;
+    list.insert(to, list.removeAt(from));
+    HapticFeedback.mediumImpact();
+    await _save(list);
+  }
+
+  /// نگه‌داشتنِ انگشت روی زیرشاخه و کشیدنِ آن روی زیرشاخه‌ی دیگرِ همان کار
+  Widget _draggable(String id, Widget child) =>
+      DragTarget<({String parent, String id})>(
+        key: ValueKey(id),
+        onWillAcceptWithDetails: (d) =>
+            d.data.parent == widget.parent && d.data.id != id,
+        onAcceptWithDetails: (d) => _move(d.data.id, id),
+        builder: (context, over, _) =>
+            LongPressDraggable<({String parent, String id})>(
+          data: (parent: widget.parent, id: id),
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          onDragStarted: () {
+            HapticFeedback.mediumImpact();
+            _scroller = EdgeDraggingAutoScroller(Scrollable.of(this.context),
+                velocityScalar: 30);
+          },
+          onDragUpdate: (d) => _scroller?.startAutoScrollIfNecessary(
+              Rect.fromCenter(
+                  center: d.globalPosition, width: 40, height: 100)),
+          onDragEnd: (_) => _scroller?.stopAutoScroll(),
+          feedback: FractionalTranslation(
+            translation: const Offset(-0.5, -0.5),
+            child: Material(
+              color: const Color(0xFF178A7C),
+              elevation: 6,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Text(_title(id),
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+          childWhenDragging: Opacity(opacity: 0.3, child: child),
+          child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                  color: over.isEmpty
+                      ? Colors.transparent
+                      : const Color(0xFF178A7C).withValues(alpha: 0.12)),
+              child: child),
+        ),
+      );
 
   Future<void> _add() async {
     var text = '';
@@ -161,8 +220,7 @@ class _TaskBranchesState extends State<TaskBranches> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final id in _ids)
-          Padding(
-            key: ValueKey(id),
+          _draggable(id, Padding(
             padding: const EdgeInsetsDirectional.only(start: 14, top: 8),
             child: KindCard(
               kind: kindOf(id),
@@ -203,7 +261,7 @@ class _TaskBranchesState extends State<TaskBranches> {
               ],
             ),
             ),
-          ),
+          )),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
