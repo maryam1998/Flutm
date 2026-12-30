@@ -11,6 +11,7 @@ import 'kind_style.dart';
 import 'peers_service.dart';
 import 'rename.dart';
 import 'task_branches.dart';
+import 'task_done.dart';
 import 'task_timer.dart';
 import 'two_paths_data.dart';
 import 'visual_board.dart';
@@ -207,6 +208,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
   Map<String, Set<String>> _hidden = {};
   EdgeDraggingAutoScroller? _scroller;
   bool _tasksOpen = true;
+  Map<String, int> _done = {}; // کارهای یک‌باره‌ی تمام‌شده
+  bool _doneOpen = false;
   // نمای تصویری به‌جای جدولِ متنی
   late final ValueNotifier<bool> _mode =
       widget.visualMode ?? ValueNotifier(false);
@@ -262,8 +265,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
         if (e.value is List)
           e.key: {for (final x in e.value as List) x.toString()},
     };
+    final done = await TaskDone.load();
     if (!mounted || profile != widget.profile) return;
     setState(() {
+      _done = done;
       _hidden = hidden;
       _goalTasks = goalTasks;
       _all = all;
@@ -279,6 +284,33 @@ class _ComparisonTableState extends State<ComparisonTable> {
     await TwoPathsLog.save(_log);
     await PeersService.syncQuietly();
   }
+
+  /// at == null یعنی بازگشت به «در جریان»
+  Future<void> _setDone(String task, DateTime? at) async {
+    final map = {..._done};
+    if (at == null) {
+      map.remove(task);
+    } else {
+      map[task] = at.millisecondsSinceEpoch;
+      final running = FloatingTimer.task;
+      if (running != null && parentOf(running) == task) {
+        await FloatingTimer.stop();
+      }
+    }
+    if (!mounted) return;
+    setState(() => _done = map);
+    await TaskDone.save(map);
+  }
+
+  Future<void> _editDoneDate(String task) async {
+    final d = await pickDoneDate(context);
+    if (d != null && mounted) await _setDone(task, d);
+  }
+
+  /// تعدادِ روزهایی که برای این کار ثبت شده
+  int _daysOf(String task) => _log.values
+      .where((v) => TwoPathsLog.tasksOf(v).containsKey(task))
+      .length;
 
   Future<void> _editRow(String goal, int i) async {
     final sides = _all![goal]!;
@@ -452,6 +484,11 @@ class _ComparisonTableState extends State<ComparisonTable> {
       needed = needed.where((t) => t != remove).toList();
     }
     setState(() => _goalTasks = map);
+    if (remove != null &&
+        !needed.contains(remove) &&
+        _done.remove(remove) != null) {
+      await TaskDone.save(_done);
+    }
     final s = await AppPrefs.getInstance();
     await s.setString(_goalTasksKey, jsonEncode(map));
     if (!mounted || needed.length == p.needed.length) return;
@@ -537,6 +574,11 @@ class _ComparisonTableState extends State<ComparisonTable> {
     }
     await TwoPathsLog.save(log);
     await moveStoredKey('two_paths_dims_v1', task, to);
+    final at = _done.remove(task);
+    if (at != null) {
+      _done[to] = at;
+      await TaskDone.save(_done);
+    }
     if (await TwoPathsLog.timerTask() == task) {
       await TwoPathsLog.setTimerTask(to);
     }
@@ -901,6 +943,16 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     DateTime(now.year, now.month, sat - w * 7 + i)),
             ]),
           TaskTimer(key: ValueKey(task), task: task),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: _move),
+              onPressed: () => _setDone(task, DateTime.now()),
+              icon: const Icon(Icons.task_alt, size: 16),
+              label: const Text('این کار کامل تمام شد',
+                  style: TextStyle(fontSize: 12)),
+            ),
+          ),
               ],
             ),
           ),
@@ -935,6 +987,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
 
   Widget _tasksSection(WebPalette pal, String goal) {
     final tasks = _tasksFor(goal);
+    final active = [
+      for (var i = 0; i < tasks.length; i++)
+        if (!_done.containsKey(tasks[i])) i,
+    ];
+    final finished = [
+      for (final t in tasks)
+        if (_done.containsKey(t)) t,
+    ];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
@@ -969,7 +1029,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
               ),
             ),
             if (_tasksOpen) ...[
-              for (var i = 0; i < tasks.length; i++)
+              for (final i in active)
                 _draggableTask(pal, goal, i, tasks[i], IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -977,7 +1037,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                       SizedBox(
                           width: 30,
                           child: CustomPaint(
-                              painter: _Branch(i == tasks.length - 1))),
+                              painter: _Branch(i == active.last))),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsetsDirectional.only(end: 10),
@@ -993,6 +1053,33 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 icon: const Icon(Icons.add),
                 label: const Text('افزودنِ کار'),
               ),
+              if (finished.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () =>
+                            setState(() => _doneOpen = !_doneOpen),
+                        icon: Icon(_doneOpen
+                            ? Icons.expand_less
+                            : Icons.expand_more),
+                        label: Text('انجام‌شده‌ها (${faNum(finished.length)})'),
+                      ),
+                      if (_doneOpen)
+                        for (final t in finished)
+                          DoneTaskRow(
+                            key: ValueKey('done-$goal-$t'),
+                            title: '$t${_emoji(t)}',
+                            doneAt: _done[t]!,
+                            days: _daysOf(t),
+                            onReopen: () => _setDone(t, null),
+                            onEditDate: () => _editDoneDate(t),
+                          ),
+                    ],
+                  ),
+                ),
             ],
           ],
         ),

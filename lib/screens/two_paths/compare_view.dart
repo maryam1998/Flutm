@@ -7,6 +7,7 @@ import '../../theme/web_palette.dart';
 import 'comparison_table.dart';
 import 'peers_card.dart';
 import 'rename.dart';
+import 'task_done.dart';
 import 'two_paths_data.dart';
 
 /// مرحله‌ی ۳: فاصله از رکود، درهای فرصت، استریک، هزینه‌ی فرصت و «خودِ عقب‌مانده».
@@ -237,6 +238,8 @@ class _CompareViewState extends State<CompareView> {
     if (res.delete) {
       _links.remove(task);
       await _saveLinks();
+      final done = await TaskDone.load();
+      if (done.remove(task) != null) await TaskDone.save(done);
       await widget.onProfile(
           _withNeeded(needed.where((t) => t != task).toList()));
       return;
@@ -271,6 +274,12 @@ class _CompareViewState extends State<CompareView> {
     final links = _links.remove(from);
     if (links != null) _links[to] = links;
     await _saveLinks();
+    final done = await TaskDone.load();
+    final at = done.remove(from);
+    if (at != null) {
+      done[to] = at;
+      await TaskDone.save(done);
+    }
 
     final prefs = await AppPrefs.getInstance();
     try {
