@@ -31,10 +31,12 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
   final _needed = <String>{};
   int _minutes = 7;
   final _scroll = ScrollController();
+  final _visualMode = ValueNotifier<bool>(false);
 
   @override
   void dispose() {
     _scroll.dispose();
+    _visualMode.dispose();
     super.dispose();
   }
 
@@ -144,7 +146,11 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                                     onProfile: _setProfile),
                               if (_view == 2) ...[
                                 ComparisonTable(
-                                    profile: _profile!, onProfile: _setProfile),
+                                    profile: _profile!,
+                                    onProfile: _setProfile,
+                                    visualMode: widget.tabsAtBottom
+                                        ? _visualMode
+                                        : null),
                                 OutlinedButton(
                                   onPressed: _edit,
                                   child: const Text('ویرایش پاسخ‌ها'),
@@ -155,6 +161,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                   ),
                   if (_profile != null && widget.tabsAtBottom)
                     _tabs(pal, form ? 2 : _tabOfView),
+                  if (widget.tabsAtBottom && !form && _view == 2)
+                    _visualButton(),
                 ],
               ),
       ),
@@ -189,6 +197,49 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
       });
     }
   }
+
+  /// دکمه‌ی دایره‌ایِ «نمای تصویری» زیرِ نوار
+  Widget _visualButton() => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _visualMode,
+          builder: (context, visual, _) {
+            final colors = Theme.of(context).colorScheme;
+            return Material(
+              color: colors.secondaryContainer,
+              shape: const CircleBorder(
+                  side: BorderSide(color: Color(0xFFC9972F), width: 1.5)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _visualMode.value = !visual,
+                child: SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                          visual
+                              ? Icons.table_rows_outlined
+                              : Icons.image_outlined,
+                          size: 20,
+                          color: colors.onSecondaryContainer),
+                      Text(visual ? 'جدول\nمتنی' : 'نمای\nتصویری',
+                          textAlign: TextAlign.center,
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                              fontSize: 11,
+                              height: 1.3,
+                              fontWeight: FontWeight.w800,
+                              color: colors.onSecondaryContainer)),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
 
   Widget _tabs(WebPalette pal, int active) {
     const items = [

@@ -186,7 +186,13 @@ const _stay = Color(0xFF8C5A43);
 
 class ComparisonTable extends StatefulWidget {
   const ComparisonTable(
-      {super.key, required this.profile, required this.onProfile});
+      {super.key,
+      required this.profile,
+      required this.onProfile,
+      this.visualMode});
+
+  /// اگر داده شود، دکمه‌ی «نمای تصویری» بیرون از جدول است
+  final ValueNotifier<bool>? visualMode;
   final TwoPathsProfile profile;
   final Future<void> Function(TwoPathsProfile) onProfile;
   @override
@@ -201,7 +207,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
   Map<String, Set<String>> _hidden = {};
   EdgeDraggingAutoScroller? _scroller;
   bool _tasksOpen = true;
-  bool _visual = false; // نمای تصویری به‌جای جدولِ متنی
+  // نمای تصویری به‌جای جدولِ متنی
+  late final ValueNotifier<bool> _mode =
+      widget.visualMode ?? ValueNotifier(false);
+  bool get _visual => _mode.value;
   bool _showText = false; // متن زیرِ عکس‌ها در نمای تصویری
   final _open = <String>{}; // تقویم‌های باز
 
@@ -210,6 +219,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
     super.initState();
     _openGoal = widget.profile.goal;
     FloatingTimer.changes.addListener(_timerChanged);
+    _mode.addListener(_modeChanged);
     _load();
   }
 
@@ -218,6 +228,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
     super.didUpdateWidget(old);
     if (old.profile != widget.profile) _load();
   }
+
+  void _modeChanged() => setState(() {});
 
   /// جلسه‌ی تازه‌ی تایمر، تقویمِ کار را هم به‌روز می‌کند
   Future<void> _timerChanged() async {
@@ -228,6 +240,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
   @override
   void dispose() {
     FloatingTimer.changes.removeListener(_timerChanged);
+    _mode.removeListener(_modeChanged);
+    if (widget.visualMode == null) _mode.dispose();
     super.dispose();
   }
 
@@ -695,8 +709,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
           alignment: WrapAlignment.center,
           spacing: 8,
           children: [
+            if (widget.visualMode == null)
             FilledButton.tonalIcon(
-              onPressed: () => setState(() => _visual = !_visual),
+              onPressed: () => _mode.value = !_visual,
               icon: Icon(_visual
                   ? Icons.table_rows_outlined
                   : Icons.image_outlined),
