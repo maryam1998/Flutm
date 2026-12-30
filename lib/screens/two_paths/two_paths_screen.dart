@@ -159,10 +159,10 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
                             ],
                     ),
                   ),
-                  if (_profile != null && widget.tabsAtBottom)
-                    _tabs(pal, form ? 2 : _tabOfView),
                   if (widget.tabsAtBottom && !form && _view == 2)
                     _visualButton(),
+                  if (_profile != null && widget.tabsAtBottom)
+                    _tabs(pal, form ? 2 : _tabOfView),
                 ],
               ),
       ),
@@ -198,9 +198,9 @@ class _TwoPathsScreenState extends State<TwoPathsScreen> {
     }
   }
 
-  /// دکمه‌ی دایره‌ایِ «نمای تصویری» زیرِ نوار
+  /// دکمه‌ی دایره‌ایِ «نمای تصویری» بالای نوار
   Widget _visualButton() => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.only(top: 6),
         child: ValueListenableBuilder<bool>(
           valueListenable: _visualMode,
           builder: (context, visual, _) {
