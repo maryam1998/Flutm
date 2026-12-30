@@ -236,8 +236,12 @@ class TimerService : Service() {
         box.addView(close, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { gravity = Gravity.RIGHT })
-        box.addView(time)
-        box.addView(name)
+        // پهنای دکمه از زمان و اسم گرفته می‌شود، نه از ✕
+        // (پیش‌فرضِ ستون MATCH_PARENT است و همه را به باریکیِ ✕ درمی‌آورد)
+        fun wrap() = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        box.addView(time, wrap())
+        box.addView(name, wrap())
         box.addView(button)
 
         // اولین جای خالی: از پایین به بالا، بعد ستونِ بعدی
