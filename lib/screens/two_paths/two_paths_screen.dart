@@ -326,7 +326,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
         color: Colors.transparent,
         child: Row(
           children: [
-            for (var i = 0; i < items.length; i++)
+            // ترتیبِ نمایش: «دو آینده» وسط، زیرِ دکمه‌ی «نمای تصویری»
+            for (final i in const [0, 2, 1, 3, 4])
               Expanded(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
