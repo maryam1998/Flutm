@@ -5,11 +5,10 @@ import '../../state/background_store.dart';
 import '../../widgets/dark_adapt.dart';
 import '../beliefs_tab.dart';
 import '../gratitude_tab.dart';
-import '../home_tab.dart';
 import '../store_tab.dart';
 
 /// صفحه‌های تمرین که برای مدیر داخلِ تبِ «هدف گذاری» باز می‌شوند:
-/// ۰ خانه، ۱ بازی فراوانی، ۲ شکرگذاری، ۳ بازنویسی
+/// ۱ بازی فراوانی، ۲ شکرگذاری، ۳ بازنویسی
 class AdminPracticePage extends StatelessWidget {
   const AdminPracticePage(
       {super.key, required this.page, required this.onOpenStore});
@@ -24,7 +23,6 @@ class AdminPracticePage extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(top: 14),
         child: switch (page) {
-          0 => HomeTab(onOpenStore: onOpenStore),
           1 => const StoreTab(),
           2 => const GratitudeTab(),
           _ => DarkAdapt(
@@ -39,7 +37,7 @@ class AdminPracticePage extends StatelessWidget {
   }
 }
 
-/// ردیفِ دکمه‌ها: خانه و بازی فراوانی سمتِ راستِ دکمه‌ی دایره‌ای،
+/// ردیفِ دکمه‌ها: بازی فراوانی سمتِ راستِ دکمه‌ی دایره‌ای،
 /// شکرگذاری و بازنویسی سمتِ چپِ آن.
 class AdminPracticeRow extends StatelessWidget {
   const AdminPracticeRow({
@@ -57,7 +55,6 @@ class AdminPracticeRow extends StatelessWidget {
   final Color color, borderColor, dimColor;
 
   static const _items = [
-    (Icons.home_outlined, 'خانه'),
     (Icons.shopping_bag_outlined, 'بازی فراوانی'),
     (Icons.volunteer_activism_outlined, 'شکرگذاری'),
     (Icons.auto_fix_high_outlined, 'بازنویسی'),
@@ -85,11 +82,11 @@ class AdminPracticeRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(_items[i].$1, size: 22, color: c),
+          Icon(_items[i - 1].$1, size: 22, color: c),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(_items[i].$2,
+            child: Text(_items[i - 1].$2,
                 maxLines: 1,
                 style: TextStyle(
                     fontSize: 11,
@@ -109,7 +106,7 @@ class AdminPracticeRow extends StatelessWidget {
       child: Row(
         textDirection: TextDirection.rtl,
         children: [
-          _side(const [0, 1]),
+          _side(const [1]),
           Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: center),

@@ -11,16 +11,15 @@ import 'beliefs_tab.dart';
 import 'friends_tab.dart';
 import 'goal_gate.dart';
 import 'gratitude_tab.dart';
-import 'home_tab.dart';
 import 'neuro_signal_tab.dart';
 import 'store_tab.dart';
 
 /// زیرتب «سیگنال» فعلاً مخفی است. برای برگرداندنش فقط این را true کن.
 const bool kShowSignalSubTab = false;
 
-/// تب «تمرین» با ۶ زیرتب:
-///   [خانه] [بازی فراوانی] [شکرگذاری] [بازنویسی] [سیگنال] [دوستان]
-/// ترتیب RTL: خانه سمت راست، دوستان (بخش اجتماعی) سمت چپ.
+/// تب «تمرین» با ۵ زیرتب:
+///   [بازی فراوانی] [شکرگذاری] [بازنویسی] [سیگنال] [دوستان]
+/// ترتیب RTL: بازی فراوانی سمت راست، دوستان (بخش اجتماعی) سمت چپ.
 class PracticeTab extends StatefulWidget {
   const PracticeTab({super.key});
 
@@ -39,7 +38,6 @@ class _PracticeTabState extends State<PracticeTab> {
 
   // شماره‌ی زیرتب‌ها (۴ = سیگنال فقط وقتی kShowSignalSubTab روشن باشد)
   static const List<int> _visible = [
-    0,
     1,
     2,
     3,
@@ -86,8 +84,6 @@ class _PracticeTabState extends State<PracticeTab> {
           child: IndexedStack(
           index: _visible.indexOf(_sub),
           children: [
-            // 0 = خانه
-            _lazy(0, () => HomeTab(onOpenStore: () => setState(() => _sub = 1))),
             // 1 = بازی فراوانی
             _lazy(1, () => const StoreTab()),
             // 2 = شکرگذاری
@@ -115,11 +111,6 @@ class _PracticeTabState extends State<PracticeTab> {
           index: _visible.indexOf(_sub),
           onTap: (i) => setState(() => _sub = _visible[i]),
           items: [
-            WebTabItem(
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home,
-              label: 'خانه',
-            ),
             WebTabItem(
               icon: Icons.shopping_bag_outlined,
               selectedIcon: Icons.shopping_bag,
