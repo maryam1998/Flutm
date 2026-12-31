@@ -183,9 +183,11 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
 
     final dark = Theme.of(context).brightness == Brightness.dark;
     final sheet = dark ? const Color(0xFF161925) : Colors.white;
-    final lilac = dark ? const Color(0xFF2A2340) : const Color(0xFFF5ECFF);
-    final lilacLine = dark ? const Color(0xFF4A3D6B) : const Color(0xFFD9CCEF);
-    const violet = Color(0xFF9B5DEC);
+    // رنگِ کادرِ روزها همان رنگِ کارت: سبز / زرد / بنفش
+    final k = kindOf(widget.task!);
+    final soft = kindBg(context, k);
+    final edge = kindBorder(context, k);
+    final strong = kindText(context, k);
 
     final rows = <Widget>[];
     if (_showDays) {
@@ -194,13 +196,13 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
         final open = (e.key == todayKey) != _flipped.contains(e.key);
         final d = e.value.first.from;
         final j = toJalaali(d.year, d.month, d.day);
-        // سربرگِ بنفشِ روز؛ وقتی باز است، ساعت‌ها زیرش روی سفید
+        // سربرگِ رنگیِ روز؛ وقتی باز است، ساعت‌ها زیرش روی سفید
         final header = InkWell(
           onTap: () => setState(() => _flipped.contains(e.key)
               ? _flipped.remove(e.key)
               : _flipped.add(e.key)),
           child: Container(
-            color: lilac,
+            color: soft,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: Row(children: [
               Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down,
@@ -220,19 +222,19 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
           for (final s in e.value) {
             final live = s.task == FloatingTimer.task &&
                 s.start == FloatingTimer.start;
-            // آخرین تایمرِ ثبت‌شده: دایره‌ی بنفش؛ بقیه: سه‌نقطه در دایره
+            // آخرین تایمرِ ثبت‌شده: دایره‌ی رنگی؛ بقیه: سه‌نقطه در دایره
             final latest = s == mine.first;
             final mark = Container(
               width: 24,
               height: 24,
               alignment: Alignment.center,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: lilac),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: soft),
               child: latest
                   ? Container(
                       width: 10,
                       height: 10,
-                      decoration: const BoxDecoration(
-                          shape: BoxShape.circle, color: violet))
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle, color: strong))
                   : Icon(Icons.more_horiz, size: 16, color: pal.textDim),
             );
             times.add(SizedBox(
@@ -277,7 +279,7 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(10),
           ),
           foregroundDecoration: BoxDecoration(
-            border: Border.all(color: lilacLine),
+            border: Border.all(color: edge),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
