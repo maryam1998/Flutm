@@ -209,6 +209,11 @@ class _StoreTabState extends State<StoreTab> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
+            // مجموعِ خریدها، بعد کارت و شعار (مثلِ ترتیبِ شکرگذاری)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+              child: _countBanner(store, GratPalette.of(context)),
+            ),
             const AbundanceHeader(),
             // بنر موجودی
             _balanceBanner(store),
@@ -264,8 +269,16 @@ class _StoreTabState extends State<StoreTab> {
     ];
   }
 
-  /// بنر بالای صفحه: «… بار فراوانی را دیدم و شکر کردم»
+  /// زیرِ ۱ میلیارد عددِ کامل؛ از ۱ میلیارد به بالا «… میلیارد»
+  String _totalText(double total) {
+    if (total < 1000000000) return formatMoney(total);
+    final b = (total / 1000000000).toStringAsFixed(1).replaceAll('.0', '');
+    return '${toFaDigits(b)} میلیارد $gMoneyUnit';
+  }
+
+  /// بنر بالای صفحه: تعداد خریدها و مجموعِ مبلغشان
   Widget _countBanner(AbundanceStore store, GratPalette pal) {
+    final total = store.history.fold<double>(0, (sum, p) => sum + p.total);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -291,7 +304,13 @@ class _StoreTabState extends State<StoreTab> {
               style: const TextStyle(
                   fontSize: 20, fontWeight: FontWeight.w900),
             ),
-            const TextSpan(text: ' بار فراوانی را دیدم و شکر کردم'),
+            const TextSpan(text: ' خرید انجام دادم و مجموعاً '),
+            TextSpan(
+              text: _totalText(total),
+              style: const TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            const TextSpan(text: ' با عشق خرج کردم'),
           ],
         ),
         textAlign: TextAlign.center,

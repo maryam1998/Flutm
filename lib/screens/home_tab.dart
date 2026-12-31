@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/abundance_store.dart';
-import '../state/theme_store.dart';
 import '../theme/grat_palette.dart';
 import '../utils/money_format.dart';
 import '../widgets/abundance_card.dart';
@@ -11,7 +10,7 @@ import '../widgets/card_edit_sheet.dart';
 import '../widgets/wave_slogan.dart';
 
 /// سربرگِ «بازی فراوانی» (قبلاً بالای تب خانه):
-/// سلام → شعار → کارت بانک → بنر امروز → تنظیم مبلغ شروع
+/// کارت بانک → شعار → بنر امروز → تنظیم مبلغ شروع
 class AbundanceHeader extends StatelessWidget {
   const AbundanceHeader({super.key});
 
@@ -25,9 +24,6 @@ class AbundanceHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _greeting(context, pal),
-        // شعارِ موج جدید: قبل از اولین کادرِ محتوایی
-        const WaveSlogan(padding: EdgeInsets.fromLTRB(_px, 14, _px, 4)),
         // .bank-card  margin:14px 18px 6px
         Padding(
           padding: const EdgeInsets.fromLTRB(_px, 14, _px, 6),
@@ -41,6 +37,8 @@ class AbundanceHeader extends StatelessWidget {
             ),
           ),
         ),
+        // شعارِ موج جدید: زیرِ کارت
+        const WaveSlogan(padding: EdgeInsets.fromLTRB(_px, 14, _px, 4)),
         // .today-banner  margin:12px 18px 0
         Padding(
           padding: const EdgeInsets.fromLTRB(_px, 12, _px, 0),
@@ -66,74 +64,6 @@ class AbundanceHeader extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  // ─── .greeting ───
-  Widget _greeting(BuildContext context, GratPalette pal) {
-    final h = DateTime.now().hour;
-    String word;
-    if (h < 6) {
-      word = 'شب بخیر ✦';
-    } else if (h < 12) {
-      word = 'صبح بخیر ✦';
-    } else if (h < 17) {
-      word = 'ظهر بخیر ✦';
-    } else if (h < 20) {
-      word = 'عصر بخیر ✦';
-    } else {
-      word = 'شب بخیر ✦';
-    }
-    final theme = context.watch<ThemeStore>();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(_px, 20, _px, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset(
-              'assets/icon-192.png',
-              width: 36,
-              height: 36,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                color: pal.surface,
-                child: const Text('🌿', style: TextStyle(fontSize: 20)),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            word,
-            style: TextStyle(fontSize: 13, color: pal.muted),
-          ),
-          const Spacer(),
-          // دکمه‌ی تغییر تم (toggleAppTheme وب)
-          Material(
-            color: pal.surface,
-            shape: CircleBorder(side: BorderSide(color: pal.line)),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => theme.toggle(),
-              child: SizedBox(
-                width: 38,
-                height: 38,
-                child: Icon(
-                  theme.isDark
-                      ? Icons.light_mode_outlined
-                      : Icons.dark_mode_outlined,
-                  size: 19,
-                  color: pal.ink,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
