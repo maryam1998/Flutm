@@ -840,19 +840,11 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 ]),
               ),
             ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              alignment: Alignment.topCenter,
-              child: open
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _table(pal, goal, sides),
-                        _tasksSection(pal, goal),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
-            ),
+            // بدونِ AnimatedSize: بعد از بستن، ارتفاعِ قبلی به شکلِ کادرِ سفید نماند
+            if (open) ...[
+              _table(pal, goal, sides),
+              _tasksSection(pal, goal),
+            ],
           ],
         ),
       ),
