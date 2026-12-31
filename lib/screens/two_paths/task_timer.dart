@@ -181,6 +181,12 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
     }
     final todayKey = TwoPathsLog.dayKey(now);
 
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sheet = dark ? const Color(0xFF161925) : Colors.white;
+    final lilac = dark ? const Color(0xFF2A2340) : const Color(0xFFF5ECFF);
+    final lilacLine = dark ? const Color(0xFF4A3D6B) : const Color(0xFFD9CCEF);
+    const violet = Color(0xFF9B5DEC);
+
     final rows = <Widget>[];
     if (_showDays) {
       for (final e in days.entries) {
@@ -188,16 +194,17 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
         final open = (e.key == todayKey) != _flipped.contains(e.key);
         final d = e.value.first.from;
         final j = toJalaali(d.year, d.month, d.day);
-        rows.add(const Divider(height: 1));
-        rows.add(InkWell(
+        // سربرگِ بنفشِ روز؛ وقتی باز است، ساعت‌ها زیرش روی سفید
+        final header = InkWell(
           onTap: () => setState(() => _flipped.contains(e.key)
               ? _flipped.remove(e.key)
               : _flipped.add(e.key)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Container(
+            color: lilac,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: Row(children: [
-              Icon(open ? Icons.expand_less : Icons.expand_more,
-                  size: 16, color: pal.textDim),
+              Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down,
+                  size: 20, color: pal.textDim),
               const SizedBox(width: 4),
               Expanded(
                   child: Text(
@@ -207,45 +214,77 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
               const SizedBox(width: 32),
             ]),
           ),
-        ));
-        if (!open) continue;
-        for (final s in e.value) {
-          final live = s.task == FloatingTimer.task &&
-              s.start == FloatingTimer.start;
-          rows.add(SizedBox(
-            height: 34,
-            child: Row(children: [
-              const SizedBox(width: 20),
-              Expanded(
-                child: Text(
-                    '${_clock(s.from)} - ${live ? '…' : _clock(s.to)}',
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.right,
+        );
+        final times = <Widget>[];
+        if (open) {
+          for (final s in e.value) {
+            final live = s.task == FloatingTimer.task &&
+                s.start == FloatingTimer.start;
+            // آخرین تایمرِ ثبت‌شده: دایره‌ی بنفش؛ بقیه: سه‌نقطه در دایره
+            final latest = s == mine.first;
+            final mark = Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: lilac),
+              child: latest
+                  ? Container(
+                      width: 10,
+                      height: 10,
+                      decoration: const BoxDecoration(
+                          shape: BoxShape.circle, color: violet))
+                  : Icon(Icons.more_horiz, size: 16, color: pal.textDim),
+            );
+            times.add(SizedBox(
+              height: 40,
+              child: Row(children: [
+                const SizedBox(width: 28),
+                Expanded(
+                  child: Text(
+                      '${_clock(s.from)} - ${live ? '…' : _clock(s.to)}',
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 13, color: pal.textMain)),
+                ),
+                Text(_length(s.length),
                     style: TextStyle(fontSize: 13, color: pal.textMain)),
-              ),
-              Text(_length(s.length),
-                  style: TextStyle(fontSize: 13, color: pal.textMain)),
-              SizedBox(
-                width: 32,
-                child: live
-                    ? null
-                    : PopupMenuButton<String>(
-                        padding: EdgeInsets.zero,
-                        icon: Icon(Icons.more_horiz,
-                            size: 18, color: pal.textDim),
-                        onSelected: (v) => v == 'edit'
-                            ? _pickRange(s)
-                            : FloatingTimer.change(old: s),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                              value: 'edit', child: Text('ویرایشِ ساعت')),
-                          PopupMenuItem(value: 'del', child: Text('حذف')),
-                        ],
-                      ),
-              ),
-            ]),
-          ));
+                SizedBox(
+                  width: 40,
+                  child: live
+                      ? Center(child: mark)
+                      : PopupMenuButton<String>(
+                          padding: EdgeInsets.zero,
+                          icon: mark,
+                          onSelected: (v) => v == 'edit'
+                              ? _pickRange(s)
+                              : FloatingTimer.change(old: s),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                                value: 'edit', child: Text('ویرایشِ ساعت')),
+                            PopupMenuItem(value: 'del', child: Text('حذف')),
+                          ],
+                        ),
+                ),
+              ]),
+            ));
+          }
         }
+        rows.add(Container(
+          margin: const EdgeInsets.only(bottom: 4),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: sheet,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          foregroundDecoration: BoxDecoration(
+            border: Border.all(color: lilacLine),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [header, ...times],
+          ),
+        ));
       }
     }
 
@@ -264,8 +303,10 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
           const SizedBox(width: 6),
           TextButton.icon(
             style: TextButton.styleFrom(
-              backgroundColor: color.withValues(alpha: 0.12),
+              backgroundColor: kindButton(context, kind),
               foregroundColor: color,
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               visualDensity: VisualDensity.compact,
             ),
             onPressed: _press,
@@ -280,10 +321,14 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: kindBg(context, kind),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: kindText(context, kind).withValues(alpha: 0.3)),
+              color: sheet,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x1A2A2450),
+                    blurRadius: 8,
+                    offset: Offset(0, 2)),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
