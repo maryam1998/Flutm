@@ -152,6 +152,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _rem = context.read<ReminderStore>()
       ..onDue = _onReminder
       ..start();
+    AuthService.instance.addListener(_onAuth);
     // تب‌های وصل‌شده به نقشه (شکرگذاری / بازی فراوانی / بازنویسی)
     _linked = LinkedGoalsWatcher(
       context.read<MapStore>(),
@@ -163,12 +164,24 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onAuth);
     _rem
       ..onDue = null
       ..stop();
     _linked.detach();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// مدیر نوارِ اصلی ندارد و همیشه روی «هدف گذاری» است
+  void _onAuth() {
+    if (!mounted) return;
+    setState(() {
+      if (canSeeDesertMap) {
+        _index = 1;
+        kMainTabIndex.value = 1;
+      }
+    });
   }
 
   /// نوارِ یادآور بالای صفحه؛ «برو» کاربر را به تبِ مربوط می‌برد
@@ -273,7 +286,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           ],
         ),
         ),
-        bottomNavigationBar: ListenableBuilder(
+        // برای مدیر، شناخت و دوستان داخلِ ردیفِ آیکون‌های «هدف گذاری» هستند
+        bottomNavigationBar: canSeeDesertMap ? null : ListenableBuilder(
           listenable: AuthService.instance,
           builder: (context, _) => WebMainTabBar(
           index: _index,

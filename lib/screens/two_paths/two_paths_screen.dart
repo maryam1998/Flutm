@@ -175,12 +175,15 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
                   Expanded(
                     child: !widget.tabsAtBottom
                         ? list
-                        : IndexedStack(
+                        : MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: true,
+                            child: IndexedStack(
                             sizing: StackFit.expand,
                             index: _practice == null ? 0 : _practice! + 1,
                             children: [
                               list,
-                              for (var i = 0; i < 4; i++)
+                              for (var i = 0; i < 5; i++)
                                 _practiceBuilt.contains(i)
                                     ? TickerMode(
                                         enabled: _practice == i,
@@ -191,17 +194,10 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
                                       )
                                     : const SizedBox.shrink(),
                             ],
-                          ),
+                          )),
                   ),
                   if (widget.tabsAtBottom && !keyboard)
-                    AdminPracticeRow(
-                      active: _practice,
-                      onTap: _openPractice,
-                      center: _visualButton(),
-                      color: pal.panelBg,
-                      borderColor: pal.panelBorder,
-                      dimColor: pal.textDim,
-                    ),
+                    _practiceRow(),
                   if (_profile != null && widget.tabsAtBottom && !keyboard)
                     _tabs(
                         pal,
@@ -253,57 +249,30 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
     });
   }
 
-  /// دکمه‌ی دایره‌ایِ «نمای تصویری» وسطِ ردیف
-  Widget _visualButton() => ValueListenableBuilder<bool>(
-          valueListenable: _visualMode,
-          builder: (context, on, _) {
-            // فقط وقتی جدول دیده می‌شود، دکمه «جدول متنی» می‌شود
-            final onTable = _practice == null && !_editing && _view == 2;
-            final visual = on && onTable;
-            final colors = Theme.of(context).colorScheme;
-            return Material(
-              color: colors.secondaryContainer,
-              shape: const CircleBorder(
-                  side: BorderSide(color: Color(0xFFC9972F), width: 1.5)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () async {
-                  // پاسخ‌های کاملِ «اهداف» گم نشوند
-                  if (_editing && _ready) await _save();
-                  if (!mounted) return;
-                  setState(() {
-                    _practice = null;
-                    _editing = false;
-                    _view = 2;
-                  });
-                  _visualMode.value = !visual;
-                },
-                child: SizedBox(
-                  width: 72,
-                  height: 72,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                          visual
-                              ? Icons.table_rows_outlined
-                              : Icons.image_outlined,
-                          size: 20,
-                          color: colors.onSecondaryContainer),
-                      Text(visual ? 'جدول\nمتنی' : 'نمای\nتصویری',
-                          textAlign: TextAlign.center,
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(
-                              fontSize: 11,
-                              height: 1.3,
-                              fontWeight: FontWeight.w800,
-                              color: colors.onSecondaryContainer)),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
+  /// ردیفِ آیکون‌ها؛ «نمای تصویری» بینِ جدولِ متنی و تصویری جابه‌جا می‌کند
+  Widget _practiceRow() => ValueListenableBuilder<bool>(
+        valueListenable: _visualMode,
+        builder: (context, on, _) {
+          // فقط وقتی جدول دیده می‌شود، دکمه «جدول متنی» می‌شود
+          final onTable = _practice == null && !_editing && _view == 2;
+          final visual = on && onTable;
+          return AdminPracticeRow(
+            active: _practice,
+            onTap: _openPractice,
+            visual: visual,
+            onVisual: () async {
+              // پاسخ‌های کاملِ «اهداف» گم نشوند
+              if (_editing && _ready) await _save();
+              if (!mounted) return;
+              setState(() {
+                _practice = null;
+                _editing = false;
+                _view = 2;
+              });
+              _visualMode.value = !visual;
+            },
+          );
+        },
       );
 
   Widget _tabs(WebPalette pal, int active) {
@@ -315,6 +284,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
       (Icons.settings_outlined, 'تنظیمات'),
     ];
     const on = Color(0xFF178A7C);
+    if (widget.tabsAtBottom) return _bottomTabs(items, active);
     return Container(
       margin: EdgeInsets.fromLTRB(10, widget.tabsAtBottom ? 6 : 0, 10, 8),
       decoration: BoxDecoration(
@@ -352,6 +322,60 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// نوارِ تهِ صفحه: تمام‌عرض با گوشه‌های گردِ بالا
+  Widget _bottomTabs(List<(IconData, String)> items, int active) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFC9CBE0) : const Color(0xFF4F4D66);
+    final strong = dark ? Colors.white : const Color(0xFF33314A);
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF161925) : const Color(0xFFF9F8FD),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x1A2A2450), blurRadius: 10, offset: Offset(0, -2)),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              6, 6, 6, 6 + MediaQuery.paddingOf(context).bottom),
+          child: Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              for (final i in const [0, 2, 1, 3, 4])
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _openTab(i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(items[i].$1,
+                            size: 24, color: i == active ? strong : ink),
+                        const SizedBox(height: 3),
+                        Text(items[i].$2,
+                            maxLines: 1,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: i == active
+                                    ? FontWeight.w900
+                                    : FontWeight.w500,
+                                color: i == active ? strong : ink)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

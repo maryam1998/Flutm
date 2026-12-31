@@ -31,9 +31,9 @@ class WebPalette {
   final Color paper, navBg, line, muted, subActive;
 
   static const light = WebPalette(
-    bg1: Color(0xFFEEF1F8),
-    bg2: Color(0xFFDBE1F0),
-    bg3: Color(0xFFEEF1F8),
+    bg1: Color(0xFFF6F4FB),
+    bg2: Color(0xFFF6F4FB),
+    bg3: Color(0xFFF7F6FC),
     panelBg: Color.fromRGBO(255, 255, 255, 0.92),
     panelBorder: Color.fromRGBO(20, 24, 50, 0.10),
     textMain: Color(0xFF000000),
