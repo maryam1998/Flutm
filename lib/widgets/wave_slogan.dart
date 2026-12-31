@@ -6,7 +6,12 @@ import '../theme/grat_palette.dart';
 /// برای گذاشتن درست قبل از اولین کادرِ محتوایی هر صفحه.
 class WaveSlogan extends StatelessWidget {
   const WaveSlogan(
-      {super.key, this.padding = const EdgeInsets.fromLTRB(18, 14, 18, 4)});
+      {super.key,
+      this.padding = const EdgeInsets.fromLTRB(18, 14, 18, 4),
+      this.leaves = true});
+
+  /// false = بدونِ شاخه‌های برگِ دو طرف
+  final bool leaves;
 
   final EdgeInsetsGeometry padding;
 
@@ -26,7 +31,8 @@ class WaveSlogan extends StatelessWidget {
           Row(
             children: [
               // شاخه‌ی چپ: ساقه از پایین‌راست به بالاچپ
-              Image.asset('assets/world/wave_leaf.png', height: 38),
+              if (leaves)
+                Image.asset('assets/world/wave_leaf.png', height: 38),
               Expanded(
                 child: Text(
                   text,
@@ -41,10 +47,11 @@ class WaveSlogan extends StatelessWidget {
                 ),
               ),
               // شاخه‌ی راست: قرینه
-              Transform.flip(
-                flipX: true,
-                child: Image.asset('assets/world/wave_leaf.png', height: 38),
-              ),
+              if (leaves)
+                Transform.flip(
+                  flipX: true,
+                  child: Image.asset('assets/world/wave_leaf.png', height: 38),
+                ),
             ],
           ),
           const SizedBox(height: 8),

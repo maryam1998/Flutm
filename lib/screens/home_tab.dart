@@ -38,7 +38,8 @@ class AbundanceHeader extends StatelessWidget {
           ),
         ),
         // شعارِ موج جدید: زیرِ کارت
-        const WaveSlogan(padding: EdgeInsets.fromLTRB(_px, 14, _px, 4)),
+        const WaveSlogan(
+            padding: EdgeInsets.fromLTRB(_px, 14, _px, 4), leaves: false),
         // .today-banner  margin:12px 18px 0
         Padding(
           padding: const EdgeInsets.fromLTRB(_px, 12, _px, 0),

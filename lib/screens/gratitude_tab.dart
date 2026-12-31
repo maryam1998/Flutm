@@ -82,7 +82,7 @@ class _GratitudeTabState extends State<GratitudeTab> {
             const SizedBox(height: 8),
             _ThemeBanner(info: info, pal: pal, pastCount: store.pastPeriods.length),
             // شعارِ موج جدید: زیرِ بنر سبز و قبل از فرمِ ثبت
-            const WaveSlogan(),
+            const WaveSlogan(leaves: false),
             // .quick-add margin:4px 18px 16px
             const SizedBox(height: 4),
             _Composer(
