@@ -25,7 +25,6 @@ import 'widgets/dark_adapt.dart';
 import 'widgets/emotion_widget_layer.dart';
 import 'widgets/motivation_bar.dart';
 import 'widgets/paywall.dart';
-import 'widgets/web_tab_bars.dart';
 
 /// برای نمایش پیام (SnackBar) از بیرون از درخت ویجت‌ها
 final GlobalKey<ScaffoldMessengerState> kMessengerKey =
@@ -189,8 +188,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final m = kMessengerKey.currentState;
     if (m == null || !mounted) return;
     final goals = kind == ReminderKind.goals;
-    // برای مدیر، صفحه‌های تمرین داخلِ «هدف گذاری» هستند
-    final tab = goals || canSeeDesertMap ? 1 : 2;
+    // صفحه‌های تمرین برای همه داخلِ «هدف گذاری» هستند
+    const tab = 1;
     m.hideCurrentMaterialBanner();
     m.showMaterialBanner(MaterialBanner(
       backgroundColor: const Color(0xFFF1FAF8),
@@ -285,35 +284,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ),
           ],
         ),
-        ),
-        // برای مدیر، شناخت و دوستان داخلِ ردیفِ آیکون‌های «هدف گذاری» هستند
-        bottomNavigationBar: canSeeDesertMap ? null : ListenableBuilder(
-          listenable: AuthService.instance,
-          builder: (context, _) => WebMainTabBar(
-          index: _index,
-          onTap: (i) {
-            kMainTabIndex.value = i;
-            setState(() => _index = i);
-          },
-          items: [
-            const WebTabItem(
-              icon: Icons.psychology_outlined,
-              selectedIcon: Icons.psychology,
-              label: 'شناخت',
-            ),
-            const WebTabItem(
-              icon: Icons.hub_outlined,
-              selectedIcon: Icons.hub,
-              label: 'هدف گذاری',
-            ),
-            WebTabItem(
-              icon: Icons.favorite_border,
-              selectedIcon: Icons.favorite,
-              // برای مدیر این تب فقط «دوستان هم‌فرکانسی» است
-              label: canSeeDesertMap ? 'هم فرکانس' : 'تمرین',
-            ),
-          ],
-          ),
         ),
       ),
     );

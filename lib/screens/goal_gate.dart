@@ -22,10 +22,10 @@ class GoalGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AuthService.instance,
-      builder: (context, _) => PremiumGate(
-        title: 'هدف گذاری',
-        child: canSeeDesertMap ? const _AdminGoals() : const TwoPathsScreen(),
-      ),
+      // برای بقیه، قفلِ اشتراک داخلِ خودِ صفحه است تا نوارها و تمرین‌ها بمانند
+      builder: (context, _) => canSeeDesertMap
+          ? const PremiumGate(title: 'هدف گذاری', child: _AdminGoals())
+          : const TwoPathsScreen(tabsAtBottom: true),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/background_store.dart';
 import '../../theme/web_palette.dart';
+import '../../widgets/paywall.dart';
 import '../settings_sheet.dart';
 import 'admin_practice.dart';
 import 'compare_view.dart';
@@ -182,7 +183,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
                             sizing: StackFit.expand,
                             index: _practice == null ? 0 : _practice! + 1,
                             children: [
-                              list,
+                              PremiumGate(title: 'هدف گذاری', child: list),
                               for (var i = 0; i < 5; i++)
                                 _practiceBuilt.contains(i)
                                     ? TickerMode(
@@ -198,7 +199,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
                   ),
                   if (widget.tabsAtBottom && !keyboard)
                     _practiceRow(),
-                  if (_profile != null && widget.tabsAtBottom && !keyboard)
+                  if (!_loading && widget.tabsAtBottom && !keyboard)
                     _tabs(
                         pal,
                         _practice != null
@@ -221,6 +222,8 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
       return;
     }
     if (_practice != null) setState(() => _practice = null);
+    // پیش از تنظیمِ اولیه، فقط از صفحه‌ی تمرین به فرم برمی‌گردد
+    if (_profile == null) return;
     if (tab == 2) {
       if (!_editing) _edit();
       return;
