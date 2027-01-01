@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../services/app_prefs.dart';
 import '../../services/media_blob.dart';
 import '../../services/media_kind.dart';
+import '../../services/img_downscale.dart';
 import '../../services/webp.dart';
 import '../../theme/web_palette.dart';
 import 'mirror_cloud.dart';
@@ -225,14 +226,26 @@ Future<void> _setMirrorImages(
   mirrorImagesVersion.value++;
 }
 
+bool _isPng(Uint8List b) => b.length > 3 && b[0] == 0x89 && b[1] == 0x50;
+bool _isGif(Uint8List b) => b.length > 3 && b[0] == 0x47 && b[1] == 0x49;
+
+/// PNG و GIF دست‌نخورده می‌مانند تا شفافیت و انیمیشن‌شان از بین نرود
+bool keepOriginalImage(Uint8List b) => _isPng(b) || _isGif(b);
+
 /// عکسِ انتخاب‌شده را ذخیره می‌کند و مرجعش را برمی‌گرداند
 Future<String> _saveFile(XFile f) async {
-  final bytes = await toWebp(await f.readAsBytes());
+  var bytes = await f.readAsBytes();
+  // وبِ متحرک هم نباید دوباره فشرده شود
+  if (!keepOriginalImage(bytes) && !isWebp(bytes)) {
+    bytes = await toWebp(await downscaleToJpeg(bytes, 1280, 80) ?? bytes);
+  }
   final (ext, mime) = isWebp(bytes)
       ? ('webp', 'image/webp')
-      : (bytes.length > 1 && bytes[0] == 0x89
+      : _isPng(bytes)
           ? ('png', 'image/png')
-          : ('jpg', 'image/jpeg'));
+          : _isGif(bytes)
+              ? ('gif', 'image/gif')
+              : ('jpg', 'image/jpeg');
   final ref = await MediaBlob.saveBytes(bytes, name: 'mirror.$ext', mime: mime);
   _byteCache[ref] = bytes;
   return ref;
@@ -245,8 +258,8 @@ Future<void> _pickMany(BuildContext context, String goal, String slot,
   final messenger = ScaffoldMessenger.of(context);
   final changes = <String, String?>{};
   try {
-    final files = await ImagePicker()
-        .pickMultiImage(maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
+    // بدونِ تغییرِ اندازه؛ کوچک‌سازی در _saveFile انجام می‌شود
+    final files = await ImagePicker().pickMultiImage();
     if (files.isEmpty) return;
     final parts = slot.split('#');
     final base = parts.length > 1
@@ -276,8 +289,7 @@ Future<void> _pick(BuildContext context, String goal, String slot,
     ImageSource source) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
-    final f = await ImagePicker().pickImage(
-        source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 80);
+    final f = await ImagePicker().pickImage(source: source);
     if (f == null) return;
     final ref = await _saveFile(f);
     await setMirrorImage(goal, slot, ref);

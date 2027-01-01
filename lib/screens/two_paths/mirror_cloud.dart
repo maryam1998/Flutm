@@ -181,12 +181,14 @@ class MirrorCloud {
     if (local == null || !MediaBlob.isRef(local)) return local;
     final raw = await mirrorBytes(local);
     if (raw == null) return null;
-    final bytes = await toWebp(raw);
+    final bytes = keepOriginalImage(raw) ? raw : await toWebp(raw);
     final (ext, mime) = isWebp(bytes)
         ? ('webp', 'image/webp')
         : (bytes.length > 1 && bytes[0] == 0x89
             ? ('png', 'image/png')
-            : ('jpg', 'image/jpeg'));
+            : bytes.length > 1 && bytes[0] == 0x47
+                ? ('gif', 'image/gif')
+                : ('jpg', 'image/jpeg'));
     final path =
         '$user/${name}_${DateTime.now().millisecondsSinceEpoch}.$ext';
     await c.storage.from(_bucket).uploadBinary(path, bytes,
