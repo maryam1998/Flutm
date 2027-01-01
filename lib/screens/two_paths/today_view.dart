@@ -7,6 +7,7 @@ import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
 import 'comparison_table.dart';
 import 'decision_flash.dart';
+import 'goal_colors.dart';
 import 'mirror_cloud.dart';
 import 'peers_service.dart';
 import 'task_done.dart';
@@ -46,11 +47,14 @@ class _TodayViewState extends State<TodayView> {
   @override
   void initState() {
     super.initState();
+    GoalColors.changes.addListener(_colorsChanged);
+    GoalColors.load();
     _load();
   }
 
   @override
   void dispose() {
+    GoalColors.changes.removeListener(_colorsChanged);
     _tick?.cancel();
     super.dispose();
   }
@@ -269,6 +273,43 @@ class _TodayViewState extends State<TodayView> {
     );
   }
 
+  void _colorsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// دکمه‌ی «شروع» با گرادیانی که کاربر در «دو آینده» برای کار انتخاب کرده
+  Widget _startButton(String task) => Opacity(
+        opacity: _start == null ? 1 : 0.45,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+              gradient: GoalColors.gradient(task) ??
+                  LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: kGradients[0]),
+              shape: const StadiumBorder()),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              disabledBackgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              disabledForegroundColor: Colors.white,
+              shadowColor: Colors.transparent,
+              shape: const StadiumBorder(),
+              minimumSize: const Size(0, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: _start == null ? () => _flashThenStart(task) : null,
+            icon: const Icon(Icons.rocket_launch_outlined, size: 18),
+            label: Text('شروع $task'),
+          ),
+        ),
+      );
+
+  /// رنگِ دکمه‌های متنیِ زیرِ «شروع»
+  ButtonStyle _linkStyle(String task) => TextButton.styleFrom(
+      foregroundColor: GoalColors.text(context, task) ?? _move);
+
   Widget _taskCard(WebPalette pal, String task, int k) {
     final sides = _sides!;
     final done = _isDone(task);
@@ -316,22 +357,22 @@ class _TodayViewState extends State<TodayView> {
       const SizedBox(height: 8),
       if (done)
         TextButton(
+            style: _linkStyle(task),
             onPressed: () => _mark(task, null),
             child: const Text('لغوِ ثبتِ امروز'))
       else ...[
         if (running)
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+                foregroundColor: GoalColors.text(context, task) ?? _move),
             onPressed: _stopTimer,
             icon: const Icon(Icons.stop),
             label: const Text('توقف (ثبت نمی‌شود)'),
           )
         else
-          FilledButton.icon(
-            onPressed: _start == null ? () => _flashThenStart(task) : null,
-            icon: const Icon(Icons.rocket_launch_outlined, size: 18),
-            label: Text('شروع $task'),
-          ),
+          _startButton(task),
         TextButton(
+            style: _linkStyle(task),
             onPressed: () => _done(task),
             child: const Text('بدون تایمر انجامش دادم')),
       ],
