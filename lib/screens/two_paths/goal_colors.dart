@@ -18,6 +18,22 @@ const kGradients = [
   [Color(0xFF334155), Color(0xFF64748B)],
 ];
 
+/// رنگ‌های ساده‌ی آماده
+const _kSolids = [
+  Color(0xFFFF0000),
+  Color(0xFF00FFFF),
+  Color(0xFF0000FF),
+  Color(0xFF00FF00),
+  Color(0xFFFF00FF),
+  Color(0xFFFFFF00),
+  Color(0xFF000000),
+  Color(0xFFFFFFFF),
+  Color(0xFF9E9E9E),
+  Color(0xFFF48FB1),
+  Color(0xFF9C27B0),
+  Color(0xFFFF9800),
+];
+
 class GoalColors {
   static const _key = 'two_paths_colors_v1';
   static final changes = ValueNotifier<int>(0);
@@ -28,7 +44,10 @@ class GoalColors {
   /// null یعنی کاربر هنوز رنگی انتخاب نکرده (ظاهرِ قبلی می‌ماند)
   static List<Color>? of(String id) {
     final i = _map[id];
-    return i == null || i < 0 || i >= kGradients.length ? null : kGradients[i];
+    if (i == null || i < 0) return null;
+    if (i < kGradients.length) return kGradients[i];
+    // مقدارِ بزرگ‌تر یعنی رنگِ دلخواه (ARGB)
+    return i < 0xFF000000 ? null : [Color(i), Color(i)];
   }
 
   static LinearGradient? gradient(String id, [double alpha = 1]) {
@@ -80,31 +99,7 @@ class GoalColors {
   static Future<void> pick(BuildContext context, String id) async {
     final picked = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('انتخابِ رنگ', textDirection: TextDirection.rtl),
-        content: Wrap(spacing: 10, runSpacing: 10, children: [
-          for (var i = 0; i < kGradients.length; i++)
-            InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => Navigator.pop(ctx, i),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: kGradients[i])),
-                child: _map[id] == i
-                    ? const Icon(Icons.check, color: Colors.white)
-                    : null,
-              ),
-            ),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, -1),
-              child: const Text('رنگِ پیش‌فرض')),
-        ],
-      ),
+      builder: (_) => _ColorDialog(_map[id]),
     );
     if (picked == null) return;
     if (picked < 0) {
@@ -113,6 +108,200 @@ class GoalColors {
       _map[id] = picked;
     }
     await _save();
+  }
+}
+
+/// پنجره‌ی انتخابِ رنگ: رنگ‌های آماده و حالتِ پیشرفته
+class _ColorDialog extends StatefulWidget {
+  const _ColorDialog(this.current);
+  final int? current;
+
+  @override
+  State<_ColorDialog> createState() => _ColorDialogState();
+}
+
+class _ColorDialogState extends State<_ColorDialog> {
+  bool _advanced = false;
+  late int? _value = widget.current;
+  late HSVColor _hsv = HSVColor.fromColor(_color);
+
+  Color get _color {
+    final v = _value;
+    if (v == null || v < 0) return const Color(0xFFC99A2E);
+    return v < kGradients.length ? kGradients[v][0] : Color(v);
+  }
+
+  void _select(int v) => setState(() {
+        _value = v;
+        _hsv = HSVColor.fromColor(_color);
+      });
+
+  void _slide(HSVColor c) => setState(() {
+        _hsv = c;
+        _value = c.toColor().toARGB32();
+      });
+
+  Widget _swatch(int v, List<Color> colors, double size, bool circle) =>
+      GestureDetector(
+        onTap: () => _select(v),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              shape: circle ? BoxShape.circle : BoxShape.rectangle,
+              borderRadius: circle ? null : BorderRadius.circular(8),
+              border: Border.all(color: Colors.black26),
+              gradient: LinearGradient(colors: colors)),
+          child: _value == v
+              ? Icon(Icons.check,
+                  color: colors[0].computeLuminance() > 0.5
+                      ? Colors.black
+                      : Colors.white)
+              : null,
+        ),
+      );
+
+  Widget _slider(String label, double width, double pos, List<Color> colors,
+      ValueChanged<double> onChanged) {
+    void at(double dx) =>
+        onChanged(((dx - 13) / (width - 26)).clamp(0.0, 1.0));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, textDirection: TextDirection.rtl),
+        const SizedBox(height: 6),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => at(d.localPosition.dx),
+          onHorizontalDragStart: (d) => at(d.localPosition.dx),
+          onHorizontalDragUpdate: (d) => at(d.localPosition.dx),
+          child: SizedBox(
+            width: width,
+            height: 28,
+            child: Stack(children: [
+              Positioned.fill(
+                top: 2,
+                bottom: 2,
+                child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        border: Border.all(color: Colors.black26),
+                        gradient: LinearGradient(colors: colors))),
+              ),
+              Positioned(
+                left: pos * (width - 26),
+                top: 1,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: Colors.black45, blurRadius: 4)
+                      ]),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = (MediaQuery.sizeOf(context).width - 128).clamp(200.0, 300.0);
+    final size = (w - 30) / 4;
+    final hex =
+        '#${_color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+    return AlertDialog(
+      title: const Text('انتخابِ رنگ', textDirection: TextDirection.rtl),
+      content: SizedBox(
+        width: w,
+        child: SingleChildScrollView(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_advanced) ...[
+                _slider(
+                    'فام (Hue)',
+                    w,
+                    _hsv.hue / 360,
+                    [
+                      for (var h = 0; h <= 360; h += 60)
+                        HSVColor.fromAHSV(1, h.toDouble(), 1, 1).toColor()
+                    ],
+                    (t) => _slide(_hsv.withHue(t * 360))),
+                _slider(
+                    'اشباع (Saturation)',
+                    w,
+                    _hsv.saturation,
+                    [
+                      _hsv.withSaturation(0).toColor(),
+                      _hsv.withSaturation(1).toColor()
+                    ],
+                    (t) => _slide(_hsv.withSaturation(t))),
+                _slider(
+                    'روشنایی (Value)',
+                    w,
+                    _hsv.value,
+                    [Colors.black, _hsv.withValue(1).toColor()],
+                    (t) => _slide(_hsv.withValue(t))),
+              ] else ...[
+                Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (var i = 0; i < kGradients.length; i++)
+                        _swatch(i, kGradients[i], (w - 40) / 5, true),
+                    ]),
+                const SizedBox(height: 14),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  for (final c in _kSolids)
+                    _swatch(c.toARGB32(), [c, c], size, false),
+                ]),
+              ],
+              const SizedBox(height: 14),
+              Row(children: [
+                TextButton(
+                    onPressed: () => setState(() => _advanced = !_advanced),
+                    child: Text(_advanced ? 'رنگ‌های آماده' : 'پیشرفته')),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text('رنگ انتخاب‌شده',
+                            textDirection: TextDirection.rtl),
+                        Text(hex),
+                      ]),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                      color: _color,
+                      border: Border.all(color: Colors.black26),
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, -1),
+            child: const Text('رنگِ پیش‌فرض')),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('لغو')),
+        TextButton(
+            onPressed: () => Navigator.pop(context, _value),
+            child: const Text('تأیید')),
+      ],
+    );
   }
 }
 
