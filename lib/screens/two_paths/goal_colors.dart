@@ -18,7 +18,22 @@ const kGradients = [
   [Color(0xFF334155), Color(0xFF64748B)],
 ];
 
-/// رنگ‌های ساده‌ی آماده
+/// گرادیان از یک رنگِ دلخواه: رنگِ انتخابی + هم‌خانواده‌ی روشن‌ترش
+List<Color> _gradientOf(Color c) {
+  final h = HSVColor.fromColor(c);
+  // سفید و خاکستریِ خیلی روشن روشن‌تر نمی‌شوند، پس به سمتِ نقره‌ای می‌روند
+  if (h.saturation < 0.08 && h.value > 0.75) {
+    return [c, Color.lerp(c, const Color(0xFF94A3B8), 0.55)!];
+  }
+  final dim = h.value < 0.75;
+  final end = h
+      .withHue((h.hue + 35) % 360)
+      .withValue(dim ? h.value + 0.25 : h.value)
+      .withSaturation(dim ? h.saturation : h.saturation * 0.55);
+  return [c, end.toColor()];
+}
+
+/// رنگ‌های پایه‌ی آماده
 const _kSolids = [
   Color(0xFFFF0000),
   Color(0xFF00FFFF),
@@ -47,7 +62,7 @@ class GoalColors {
     if (i == null || i < 0) return null;
     if (i < kGradients.length) return kGradients[i];
     // مقدارِ بزرگ‌تر یعنی رنگِ دلخواه (ARGB)
-    return i < 0xFF000000 ? null : [Color(i), Color(i)];
+    return i < 0xFF000000 ? null : _gradientOf(Color(i));
   }
 
   static LinearGradient? gradient(String id, [double alpha = 1]) {
@@ -259,7 +274,7 @@ class _ColorDialogState extends State<_ColorDialog> {
                 const SizedBox(height: 14),
                 Wrap(spacing: 10, runSpacing: 10, children: [
                   for (final c in _kSolids)
-                    _swatch(c.toARGB32(), [c, c], size, false),
+                    _swatch(c.toARGB32(), _gradientOf(c), size, false),
                 ]),
               ],
               const SizedBox(height: 14),
@@ -281,7 +296,12 @@ class _ColorDialogState extends State<_ColorDialog> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                      color: _color,
+                      gradient: LinearGradient(
+                          colors: _value != null &&
+                                  _value! >= 0 &&
+                                  _value! < kGradients.length
+                              ? kGradients[_value!]
+                              : _gradientOf(_color)),
                       border: Border.all(color: Colors.black26),
                       borderRadius: BorderRadius.circular(8)),
                 ),
