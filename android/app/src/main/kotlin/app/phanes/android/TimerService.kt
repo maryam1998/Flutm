@@ -28,6 +28,22 @@ import org.json.JSONObject
 object TimerStore {
     private fun prefs(c: Context) = c.getSharedPreferences("floating_timer", Context.MODE_PRIVATE)
 
+    /** true یعنی رنگ‌ها عوض شده‌اند */
+    fun setColors(c: Context, json: String): Boolean {
+        if (prefs(c).getString("colors", "{}") == json) return false
+        prefs(c).edit().putString("colors", json).apply()
+        return true
+    }
+
+    /** رنگِ خودِ کار، وگرنه رنگِ کارِ مادر؛ null یعنی رنگی انتخاب نشده */
+    fun colors(c: Context, task: String): IntArray? {
+        val json = JSONObject(prefs(c).getString("colors", "{}") ?: "{}")
+        val list = json.optJSONArray(task)
+            ?: json.optJSONArray(task.substringBefore(" › "))
+            ?: return null
+        return IntArray(list.length()) { list.getLong(it).toInt() }
+    }
+
     /** تایمرهای روشن: کار ← زمانِ شروع */
     fun running(c: Context): Map<String, Long> {
         val p = prefs(c)
@@ -164,6 +180,7 @@ class TimerService : Service() {
         for (task in pinned) {
             val b = bubbles[task] ?: create(task).also { bubbles[task] = it }
             val live = task in running
+            b.box.background = bubbleBackground(task)
             // ▶ به شکلِ متن، نه ایموجی
             b.button.text = if (live) "■" else "▶\uFE0E"
             b.button.contentDescription = if (live) "توقف" else "شروع"
@@ -220,22 +237,33 @@ class TimerService : Service() {
         gravity = Gravity.CENTER
     }
 
-    private fun create(task: String): Bubble {
-        val dp = resources.displayMetrics.density
-        fun px(v: Int) = (v * dp).toInt()
+    /** همان گرادیانِ برنامه (از بالا-راست به پایین-چپ) */
+    private fun bubbleBackground(task: String): GradientDrawable {
+        val custom = TimerStore.colors(this, task)
         val branch = task.substringAfter(" › ", "")
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(px(9), px(2), px(9), px(9))
-            background = GradientDrawable().apply {
+        return GradientDrawable().apply {
+            if (custom != null) {
+                orientation = GradientDrawable.Orientation.TR_BL
+                colors = custom
+            } else {
                 // اصلی سبز، وقفه نارنجی، اسکرول بنفش
                 setColor(Color.parseColor(
                     if (branch.startsWith("⏸")) "#EED97706"
                     else if (branch.startsWith("📱")) "#EE7E22CE"
                     else "#EE178A7C"))
-                cornerRadius = 22 * dp
             }
+            cornerRadius = 22 * resources.displayMetrics.density
+        }
+    }
+
+    private fun create(task: String): Bubble {
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(px(9), px(2), px(9), px(9))
+            background = bubbleBackground(task)
         }
         val close = label(13f).apply {
             text = "✕"

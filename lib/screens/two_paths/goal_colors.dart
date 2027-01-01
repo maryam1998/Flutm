@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../services/app_prefs.dart';
+import '../../services/floating_timer.dart';
 
 /// رنگِ گرادیانیِ دلخواهِ هر هدف، کار و زیرشاخه
 const kGradients = [
@@ -98,6 +99,26 @@ class GoalColors {
     changes.value++;
     final p = await AppPrefs.getInstance();
     await p.setString(_key, jsonEncode(_map));
+    await FloatingTimer.syncColors();
+  }
+
+  /// گرادیانِ ذخیره‌شده‌ی همه‌ی کارها، برای دکمه‌ی شناورِ اندروید
+  static Future<String> export() async {
+    final p = await AppPrefs.getInstance();
+    try {
+      final m = jsonDecode(p.getString(_key) ?? '{}') as Map<String, dynamic>;
+      final out = <String, List<int>>{};
+      for (final e in m.entries) {
+        final i = (e.value as num).toInt();
+        final c = i >= 0 && i < kGradients.length
+            ? kGradients[i]
+            : (i >= 0xFF000000 ? _gradientOf(Color(i)) : null);
+        if (c != null) out[e.key] = [for (final x in c) x.toARGB32()];
+      }
+      return jsonEncode(out);
+    } catch (_) {
+      return '{}';
+    }
   }
 
   /// بعد از تغییرِ اسم، رنگ (و رنگِ زیرشاخه‌ها) حفظ می‌شود

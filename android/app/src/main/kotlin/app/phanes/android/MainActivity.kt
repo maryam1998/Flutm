@@ -45,6 +45,14 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                     }
+                    "colors" -> {
+                        val changed = TimerStore.setColors(this, call.argument<String>("json") ?: "{}")
+                        // دکمه‌های روی صفحه همان لحظه رنگ عوض می‌کنند
+                        if (changed && TimerStore.pinned(this).isNotEmpty() && Settings.canDrawOverlays(this)) {
+                            runService()
+                        }
+                        result.success(null)
+                    }
                     "ack" -> {
                         TimerStore.ack(this, call.argument<Int>("count") ?: 0)
                         result.success(null)

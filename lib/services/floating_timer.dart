@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../screens/two_paths/goal_colors.dart';
 import '../screens/two_paths/peers_service.dart';
 import '../screens/two_paths/task_branches.dart';
 import '../screens/two_paths/two_paths_data.dart';
@@ -57,6 +58,17 @@ class FloatingTimer {
 
   static Future<void> _queue = Future.value();
 
+  /// رنگِ هر کار/زیرشاخه به دکمه‌ی شناور فرستاده می‌شود
+  static Future<void> syncColors() async {
+    if (!_native) return;
+    try {
+      await _channel
+          .invokeMethod('colors', {'json': await GoalColors.export()});
+    } catch (e) {
+      debugPrint('timer colors: $e');
+    }
+  }
+
   /// کارها پشتِ سرِ هم اجرا می‌شوند تا جلسه‌ای دوبار ثبت نشود
   static Future<void> _serial(Future<void> Function() job) =>
       _queue = _queue.then((_) => job()).catchError((Object e) {
@@ -72,6 +84,7 @@ class FloatingTimer {
     var changed = all.length != sessions.length;
     Map<String, int> next;
     if (_native) {
+      await syncColors();
       final state = await _channel
           .invokeMapMethod<String, dynamic>('state', {'revive': revive});
       next = _decodeRunning(state?['running'] as String?);
@@ -95,6 +108,7 @@ class FloatingTimer {
     var ok = true;
     await _serial(() async {
       if (_native) {
+        await syncColors();
         ok = await _channel.invokeMethod<bool>('start', {'task': name}) ?? false;
       } else {
         final prefs = await AppPrefs.getInstance();
