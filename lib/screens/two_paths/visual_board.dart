@@ -678,6 +678,84 @@ class _VisualRowsState extends State<VisualRows> {
     return _menu(i, act, n);
   }
 
+  /// افزودن بینِ دو عکس: قبل از قابِ [next] جا باز می‌کند
+  Future<void> _insert(int i, int prev, int next) async {
+    final act = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final a in const [true, false])
+              ListTile(
+                leading: Icon(Icons.add_photo_alternate_outlined,
+                    color: a ? _move : _stay),
+                title: Text(a ? 'عکس/فیلمِ اقدام' : 'عکس/فیلمِ رکود'),
+                onTap: () => Navigator.pop(ctx, a),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    if (next - prev <= 1) await _makeRoom(i, next);
+    if (!mounted) return;
+    await _menu(i, act, prev + 1);
+  }
+
+  /// قاب‌های [from] به بعد را عقب می‌برد (با متنشان)؛ فاصله‌ی ۲۰تایی تا
+  /// انتخابِ چند عکس هم همان‌جا و به ترتیب بنشیند
+  Future<void> _makeRoom(int i, int from) async {
+    const gap = 20;
+    final images = <String, String?>{};
+    final texts = <String, String?>{};
+    for (final n in _extras(i).reversed) {
+      if (n < from) continue;
+      for (final a in const [true, false]) {
+        final old = _slot(i, a, n);
+        final next = _slot(i, a, n + gap);
+        if (_images.containsKey(old)) {
+          images[next] = _images[old];
+          images.putIfAbsent(old, () => null);
+        }
+        if (_captions.containsKey(old)) {
+          texts[next] = _captions[old];
+          texts.putIfAbsent(old, () => null);
+        }
+      }
+    }
+    _curtains.clear();
+    _closed.clear();
+    _split.clear();
+    await _setCaptions(widget.goal, texts);
+    await _setMirrorImages(widget.goal, images);
+    await _load();
+  }
+
+  /// «+»ی کوچک بینِ دو عکس
+  Widget _between(WebPalette pal, int i, int prev, int next) => Center(
+        child: Tooltip(
+          message: 'افزودن بینِ عکس‌ها',
+          child: InkResponse(
+            radius: 20,
+            onTap: () => _insert(i, prev, next),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: widget.line),
+                  color: pal.paper,
+                ),
+                child: Icon(Icons.add, size: 16, color: pal.textDim),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Future<void> _menu(int i, bool act, [int n = 0]) async {
     await editMirrorImage(context,
         goal: widget.goal,
@@ -1184,14 +1262,15 @@ class _VisualRowsState extends State<VisualRows> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [text(false), text(true)],
             ),
-          for (final n in _extras(i))
-            Padding(
+          for (final (k, n) in _extras(i).indexed)
+            Column(
               key: ValueKey('extra-$i-$n'),
-              padding: const EdgeInsets.only(top: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_frame(pal, i, n), _captionRow(pal, i, n)],
-              ),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _between(pal, i, k == 0 ? 0 : _extras(i)[k - 1], n),
+                _frame(pal, i, n),
+                _captionRow(pal, i, n),
+              ],
             ),
           Row(
             textDirection: TextDirection.ltr,
