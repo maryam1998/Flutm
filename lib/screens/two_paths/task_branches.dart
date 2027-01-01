@@ -8,6 +8,7 @@ import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'goal_colors.dart';
 import 'kind_style.dart';
 import 'rename.dart';
 import 'task_timer.dart';
@@ -45,9 +46,7 @@ String _title(String id) {
 /// جلسه‌های ثبت‌شده به‌علاوه‌ی تایمرِ در حالِ اجرا
 List<TimerSession> _allSessions() => [
       ...FloatingTimer.sessions,
-      if (FloatingTimer.task != null)
-        TimerSession(FloatingTimer.task!, FloatingTimer.start,
-            DateTime.now().millisecondsSinceEpoch),
+      ...FloatingTimer.live(),
     ];
 
 Duration _sum(Iterable<TimerSession> l) =>
@@ -224,6 +223,7 @@ class _TaskBranchesState extends State<TaskBranches> {
             padding: const EdgeInsetsDirectional.only(start: 14, top: 8),
             child: KindCard(
               kind: kindOf(id),
+              id: id,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -248,7 +248,9 @@ class _TaskBranchesState extends State<TaskBranches> {
                       style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: kindText(context, kindOf(id)))),
+                          color: GoalColors.text(context, id) ??
+                              kindText(context, kindOf(id)))),
+                  PaletteButton(id),
                   IconButton(
                     tooltip: 'حذفِ زیرشاخه',
                     visualDensity: VisualDensity.compact,
@@ -325,7 +327,7 @@ class _DaySummaryState extends State<DaySummary> {
     FloatingTimer.changes.addListener(_changed);
     FloatingTimer.refresh();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (FloatingTimer.task != null) _changed();
+      if (FloatingTimer.running.isNotEmpty) _changed();
     });
   }
 

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../models/jalali.dart';
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
+import 'goal_colors.dart';
 import '../../theme/web_palette.dart';
 import 'kind_style.dart';
 import 'peers_service.dart';
@@ -224,6 +225,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
     _openGoal = widget.profile.goal;
     FloatingTimer.changes.addListener(_timerChanged);
     _mode.addListener(_modeChanged);
+    GoalColors.changes.addListener(_modeChanged);
+    GoalColors.load();
     _load();
   }
 
@@ -245,6 +248,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
   void dispose() {
     FloatingTimer.changes.removeListener(_timerChanged);
     _mode.removeListener(_modeChanged);
+    GoalColors.changes.removeListener(_modeChanged);
     if (widget.visualMode == null) _mode.dispose();
     super.dispose();
   }
@@ -299,9 +303,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
       map.remove(task);
     } else {
       map[task] = at.millisecondsSinceEpoch;
-      final running = FloatingTimer.task;
-      if (running != null && parentOf(running) == task) {
-        await FloatingTimer.stop();
+      for (final id in FloatingTimer.running.keys.toList()) {
+        if (parentOf(id) == task) await FloatingTimer.stop(id);
       }
     }
     if (!mounted) return;
@@ -644,6 +647,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
       await moveStoredKey(store, goal, to);
     }
     if (!mounted) return;
+    await GoalColors.rename(GoalColors.goal(goal), GoalColors.goal(to));
+    if (!mounted) return;
     setState(() => _openGoal = to);
     await widget.onProfile(TwoPathsProfile(
       goals: [for (final g in p.goals) g == goal ? to : g],
@@ -809,14 +814,18 @@ class _ComparisonTableState extends State<ComparisonTable> {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(
-                color: open ? _move : pal.panelBorder,
+                color: open
+                    ? GoalColors.of(GoalColors.goal(goal))?[0] ?? _move
+                    : pal.panelBorder,
                 width: open ? 1.6 : 1)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InkWell(
               onTap: () => setState(() => _openGoal = open ? null : goal),
-              child: Padding(
+              child: Ink(
+                decoration: BoxDecoration(
+                    gradient: GoalColors.gradient(GoalColors.goal(goal), 0.22)),
                 padding: const EdgeInsets.all(14),
                 child: Row(children: [
                   // تپ روی اسم: ویرایش — بقیه‌ی کادر: باز و بسته
@@ -835,6 +844,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                     ),
                   ),
                   GoalTotal(tasks: _tasksFor(goal)),
+                  PaletteButton(GoalColors.goal(goal)),
                   Icon(open ? Icons.expand_less : Icons.expand_more,
                       color: pal.textDim),
                 ]),
@@ -870,6 +880,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: done ? _move : Colors.transparent,
+              gradient: done ? GoalColors.gradient(task) : null,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                   width: d == today ? 2 : 1,
@@ -921,6 +932,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
         children: [
           KindCard(
             kind: 0,
+            id: task,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -941,6 +953,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
                 ),
               ),
             ),
+            PaletteButton(task),
             if (_tasksFor(goal).length > 1)
               IconButton(
                 tooltip: 'حذفِ کار',
@@ -969,7 +982,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: _move),
+              style: TextButton.styleFrom(
+                  foregroundColor: GoalColors.text(context, task) ?? _move),
               onPressed: () => _finishTask(goal, task),
               icon: const Icon(Icons.task_alt, size: 16),
               label: const Text('این کار کامل تمام شد',
@@ -1029,11 +1043,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
               padding: const EdgeInsetsDirectional.only(start: 4, end: 4),
               child: Material(
                 color: _move,
+                clipBehavior: Clip.antiAlias,
                 borderRadius: BorderRadius.circular(22),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () => setState(() => _tasksOpen = !_tasksOpen),
-                  child: Padding(
+                  child: Ink(
+                    decoration: BoxDecoration(
+                        gradient: GoalColors.gradient(GoalColors.goal(goal))),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     child: Row(children: [
@@ -1060,7 +1077,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
                       SizedBox(
                           width: 30,
                           child: CustomPaint(
-                              painter: _Branch(i == active.last))),
+                              painter: _Branch(
+                                  i == active.last,
+                                  GoalColors.of(GoalColors.goal(goal))?[0] ??
+                                      _move))),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsetsDirectional.only(end: 10),
@@ -1113,13 +1133,14 @@ class _ComparisonTableState extends State<ComparisonTable> {
 
 /// خطِ شاخه از «کارها» به هر کار (سمتِ راست)
 class _Branch extends CustomPainter {
-  const _Branch(this.last);
+  const _Branch(this.last, this.color);
   final bool last;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = _move
+      ..color = color
       ..strokeWidth = 2.2
       ..style = PaintingStyle.stroke;
     final x = size.width / 2;
@@ -1133,5 +1154,5 @@ class _Branch extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Branch old) => old.last != last;
+  bool shouldRepaint(_Branch old) => old.last != last || old.color != color;
 }

@@ -26,8 +26,30 @@ class FloatingTimer {
   static const _runningKey = 'two_paths_running_v1';
 
   static final changes = ValueNotifier<int>(0);
-  static String? task;
-  static int start = 0;
+  /// تایمرهای روشن: کار ← زمانِ شروع (چندتا هم‌زمان)
+  static Map<String, int> running = {};
+
+  static List<TimerSession> live() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return [
+      for (final e in running.entries) TimerSession(e.key, e.value, now)
+    ];
+  }
+
+  static Map<String, int> _decodeRunning(String? raw) {
+    try {
+      final m = jsonDecode(raw ?? '{}') as Map;
+      // قالبِ قبلی: فقط یک تایمر
+      if (m['task'] is String) {
+        return {m['task'] as String: (m['start'] as num).toInt()};
+      }
+      return {
+        for (final e in m.entries) e.key as String: (e.value as num).toInt()
+      };
+    } catch (_) {
+      return {};
+    }
+  }
   static List<TimerSession> sessions = [];
 
   static bool get _native =>
@@ -48,13 +70,11 @@ class FloatingTimer {
     final prefs = await AppPrefs.getInstance();
     final all = _decode(prefs.getString(_sessionsKey));
     var changed = all.length != sessions.length;
-    String? nextTask;
-    var nextStart = 0;
+    Map<String, int> next;
     if (_native) {
       final state = await _channel
           .invokeMapMethod<String, dynamic>('state', {'revive': revive});
-      nextTask = state?['task'] as String?;
-      nextStart = (state?['start'] as num?)?.toInt() ?? 0;
+      next = _decodeRunning(state?['running'] as String?);
       final finished = _decode(state?['finished'] as String?);
       if (finished.isNotEmpty) {
         await _add(all, finished);
@@ -62,16 +82,10 @@ class FloatingTimer {
         changed = true;
       }
     } else {
-      final running = prefs.getString(_runningKey);
-      if (running != null) {
-        final m = jsonDecode(running) as Map;
-        nextTask = m['task'] as String;
-        nextStart = (m['start'] as num).toInt();
-      }
+      next = _decodeRunning(prefs.getString(_runningKey));
     }
-    if (nextTask != task || nextStart != start) changed = true;
-    task = nextTask;
-    start = nextStart;
+    if (!mapEquals(next, running)) changed = true;
+    running = next;
     sessions = all;
     if (changed) changes.value++;
   }
@@ -83,40 +97,35 @@ class FloatingTimer {
       if (_native) {
         ok = await _channel.invokeMethod<bool>('start', {'task': name}) ?? false;
       } else {
-        await _stopLocal();
         final prefs = await AppPrefs.getInstance();
-        await prefs.setString(
-            _runningKey,
-            jsonEncode({
-              'task': name,
-              'start': DateTime.now().millisecondsSinceEpoch,
-            }));
+        final map = _decodeRunning(prefs.getString(_runningKey));
+        map.putIfAbsent(name, () => DateTime.now().millisecondsSinceEpoch);
+        await prefs.setString(_runningKey, jsonEncode(map));
       }
       await _refresh(false);
     });
     return ok;
   }
 
-  static Future<void> stop() => _serial(() async {
+  static Future<void> stop(String name) => _serial(() async {
         if (_native) {
-          await _channel.invokeMethod('stop');
+          await _channel.invokeMethod('stop', {'task': name});
         } else {
-          await _stopLocal();
+          await _stopLocal(name);
         }
         await _refresh(false);
       });
 
-  static Future<void> _stopLocal() async {
+  static Future<void> _stopLocal(String name) async {
     final prefs = await AppPrefs.getInstance();
-    final running = prefs.getString(_runningKey);
-    if (running == null) return;
-    final m = jsonDecode(running) as Map;
+    final map = _decodeRunning(prefs.getString(_runningKey));
+    final from = map.remove(name);
+    if (from == null) return;
     final all = _decode(prefs.getString(_sessionsKey));
     await _add(all, [
-      TimerSession(m['task'] as String, (m['start'] as num).toInt(),
-          DateTime.now().millisecondsSinceEpoch)
+      TimerSession(name, from, DateTime.now().millisecondsSinceEpoch)
     ]);
-    await prefs.remove(_runningKey);
+    await prefs.setString(_runningKey, jsonEncode(map));
   }
 
   /// ویرایش / حذف / ثبتِ دستیِ یک بازه
@@ -140,10 +149,8 @@ class FloatingTimer {
   /// اسمِ کار عوض شد؛ جلسه‌های خودش و زیرشاخه‌هایش هم
   static Future<void> renameTask(String from, String to) async {
     await refresh();
-    final running = task;
-    if (running != null &&
-        (running == from || running.startsWith('$from › '))) {
-      await stop();
+    for (final id in running.keys.toList()) {
+      if (id == from || id.startsWith('$from › ')) await stop(id);
     }
     await _serial(() async {
       final prefs = await AppPrefs.getInstance();

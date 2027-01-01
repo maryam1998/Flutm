@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'goal_colors.dart';
+
 /// رنگ‌های پاستلی: ۰ = کار اصلی، ۱ = وقفه، ۲ = اسکرول — و خاکستری برای مجموع‌ها
 const _bg = [Color(0xFFE9F7F7), Color(0xFFFFF7E6), Color(0xFFF7F0FF)];
 const _border = [Color(0xFFC1DFDD), Color(0xFFF0DFB4), Color(0xFFDDCDF5)];
@@ -26,7 +28,9 @@ Color totalText(BuildContext c) =>
 
 /// کارتِ ملایمِ همان دسته با کادرِ نازک
 class KindCard extends StatelessWidget {
-  const KindCard({super.key, required this.kind, required this.child});
+  const KindCard(
+      {super.key, required this.kind, required this.child, required this.id});
+  final String id;
   final int kind;
   final Widget child;
 
@@ -35,8 +39,11 @@ class KindCard extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 6, 8),
         decoration: BoxDecoration(
           color: kindBg(context, kind),
+          gradient: GoalColors.gradient(id, 0.18),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: kindBorder(context, kind)),
+          border: Border.all(
+              color: GoalColors.of(id)?[0].withValues(alpha: 0.5) ??
+                  kindBorder(context, kind)),
         ),
         child: child,
       );

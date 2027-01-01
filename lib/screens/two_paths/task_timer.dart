@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/jalali.dart';
 import '../../services/floating_timer.dart';
 import '../../theme/web_palette.dart';
+import 'goal_colors.dart';
 import 'kind_style.dart';
 import 'task_branches.dart';
 import 'two_paths_data.dart';
@@ -97,9 +98,9 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
             widget.task!, a.millisecondsSinceEpoch, b.millisecondsSinceEpoch));
   }
 
-  bool get _running =>
-      FloatingTimer.task != null &&
-      (widget.task == null || FloatingTimer.task == widget.task);
+  bool get _running => widget.task == null
+      ? FloatingTimer.running.isNotEmpty
+      : FloatingTimer.running.containsKey(widget.task);
 
   @override
   void initState() {
@@ -133,7 +134,7 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
   }
 
   Future<void> _press() async {
-    if (_running) return FloatingTimer.stop();
+    if (_running) return FloatingTimer.stop(widget.task!);
     final ok = await FloatingTimer.startFor(widget.task!);
     if (ok || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -148,9 +149,7 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
     final now = DateTime.now();
     final list = [
       ...FloatingTimer.sessions,
-      if (FloatingTimer.task != null)
-        TimerSession(FloatingTimer.task!, FloatingTimer.start,
-            now.millisecondsSinceEpoch),
+      ...FloatingTimer.live(),
     ];
     final today = FloatingTimer.total(list, now, widget.task);
     final dim = TextStyle(fontSize: 12, color: pal.textDim);
@@ -185,9 +184,10 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
     final sheet = dark ? const Color(0xFF161925) : Colors.white;
     // رنگِ کادرِ روزها همان رنگِ کارت: سبز / زرد / بنفش
     final k = kindOf(widget.task!);
-    final soft = kindBg(context, k);
-    final edge = kindBorder(context, k);
-    final strong = kindText(context, k);
+    final own = GoalColors.of(widget.task!);
+    final soft = own?[0].withValues(alpha: 0.14) ?? kindBg(context, k);
+    final edge = own?[0].withValues(alpha: 0.4) ?? kindBorder(context, k);
+    final strong = GoalColors.text(context, widget.task!) ?? kindText(context, k);
 
     final rows = <Widget>[];
     if (_showDays) {
@@ -220,8 +220,7 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
         final times = <Widget>[];
         if (open) {
           for (final s in e.value) {
-            final live = s.task == FloatingTimer.task &&
-                s.start == FloatingTimer.start;
+            final live = FloatingTimer.running[s.task] == s.start;
             // آخرین تایمرِ ثبت‌شده: دایره‌ی رنگی؛ بقیه: سه‌نقطه در دایره
             final latest = s == mine.first;
             final mark = Container(
@@ -291,7 +290,8 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
     }
 
     final kind = kindOf(widget.task!);
-    final color = kindText(context, kind);
+    final color = strong;
+    final fill = GoalColors.gradient(widget.task!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -303,10 +303,15 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
             label: const Text('ثبتِ دستی', style: TextStyle(fontSize: 12)),
           ),
           const SizedBox(width: 6),
-          TextButton.icon(
+          DecoratedBox(
+            decoration: ShapeDecoration(
+                gradient: fill, shape: const StadiumBorder()),
+            child: TextButton.icon(
             style: TextButton.styleFrom(
-              backgroundColor: kindButton(context, kind),
-              foregroundColor: color,
+              backgroundColor: fill == null
+                  ? kindButton(context, kind)
+                  : Colors.transparent,
+              foregroundColor: fill == null ? color : Colors.white,
               shape: const StadiumBorder(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               visualDensity: VisualDensity.compact,
@@ -314,9 +319,9 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
             onPressed: _press,
             icon: Icon(_running ? Icons.stop : Icons.play_arrow, size: 18),
             label: Text(_running
-                ? 'توقف  ${_length(Duration(milliseconds: now.millisecondsSinceEpoch - FloatingTimer.start))}'
+                ? 'توقف  ${_length(Duration(milliseconds: now.millisecondsSinceEpoch - FloatingTimer.running[widget.task]!))}'
                 : 'شروعِ تایمر'),
-          ),
+          )),
         ]),
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 4),
@@ -345,8 +350,7 @@ class _TaskTimerState extends State<TaskTimer> with WidgetsBindingObserver {
                       const SizedBox(width: 4),
                       Expanded(child: Text('مجموعِ این کار', style: bold)),
                       Text(_length(sum(mine)),
-                          style: bold.copyWith(
-                              fontSize: 15, color: kindText(context, kind))),
+                          style: bold.copyWith(fontSize: 15, color: color)),
                       const SizedBox(width: 32),
                     ]),
                   ),

@@ -28,14 +28,30 @@ import org.json.JSONObject
 object TimerStore {
     private fun prefs(c: Context) = c.getSharedPreferences("floating_timer", Context.MODE_PRIVATE)
 
-    fun task(c: Context): String? = prefs(c).getString("task", null)
-    fun start(c: Context): Long = prefs(c).getLong("start", 0L)
+    /** تایمرهای روشن: کار ← زمانِ شروع */
+    fun running(c: Context): Map<String, Long> {
+        val p = prefs(c)
+        val json = JSONObject(p.getString("running", "{}") ?: "{}")
+        val map = LinkedHashMap<String, Long>()
+        for (k in json.keys()) map[k] = json.getLong(k)
+        // تایمرِ مانده از نسخه‌ی قبل
+        p.getString("task", null)?.let { map[it] = p.getLong("start", 0L) }
+        return map
+    }
+
+    fun runningJson(c: Context): String = JSONObject(running(c)).toString()
+
+    private fun saveRunning(c: Context, map: Map<String, Long>) {
+        prefs(c).edit().putString("running", JSONObject(map).toString())
+            .remove("task").remove("start").apply()
+    }
+
     fun finished(c: Context): String = prefs(c).getString("finished", "[]") ?: "[]"
 
-    /** تایمرِ قبلی (اگر باشد) ثبت و تایمرِ تازه شروع می‌شود */
+    /** بقیه‌ی تایمرها روشن می‌مانند */
     fun begin(c: Context, task: String) {
-        finish(c)
-        prefs(c).edit().putString("task", task).putLong("start", System.currentTimeMillis()).apply()
+        val map = running(c)
+        if (task !in map) saveRunning(c, map + (task to System.currentTimeMillis()))
         val list = pinned(c)
         if (task !in list) savePinned(c, list + task)
     }
@@ -51,7 +67,7 @@ object TimerStore {
     }
 
     fun unpin(c: Context, task: String) {
-        if (task(c) == task) finish(c)
+        finish(c, task)
         savePinned(c, pinned(c) - task)
         // با ✕ شمارشِ دکمه صفر می‌شود
         prefs(c).edit().remove("held:$task").apply()
@@ -60,13 +76,15 @@ object TimerStore {
     /** جمعِ زمانِ این دکمه تا آخرین توقف؛ ▶ از همین‌جا ادامه می‌دهد */
     fun held(c: Context, task: String): Long = prefs(c).getLong("held:$task", 0L)
 
-    fun finish(c: Context) {
-        val task = task(c) ?: return
+    fun finish(c: Context, task: String) {
+        val map = running(c)
+        val start = map[task] ?: return
         val list = JSONArray(finished(c))
         val end = System.currentTimeMillis()
-        list.put(JSONObject().put("task", task).put("start", start(c)).put("end", end))
-        prefs(c).edit().putLong("held:$task", held(c, task) + end - start(c))
-            .remove("task").remove("start").putString("finished", list.toString()).apply()
+        list.put(JSONObject().put("task", task).put("start", start).put("end", end))
+        prefs(c).edit().putLong("held:$task", held(c, task) + end - start)
+            .putString("finished", list.toString()).apply()
+        saveRunning(c, map - task)
     }
 
     /** برنامه این تعداد جلسه را ذخیره کرده است */
@@ -95,9 +113,12 @@ class TimerService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val task = TimerStore.task(this@TimerService) ?: return
-            bubbles[task]?.time?.text = clock(TimerStore.held(this@TimerService, task) +
-                System.currentTimeMillis() - TimerStore.start(this@TimerService))
+            val running = TimerStore.running(this@TimerService)
+            if (running.isEmpty()) return
+            for ((task, start) in running) {
+                bubbles[task]?.time?.text = clock(TimerStore.held(this@TimerService, task) +
+                    System.currentTimeMillis() - start)
+            }
             handler.postDelayed(this, 1000)
         }
     }
@@ -113,13 +134,13 @@ class TimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // سرویسِ پیش‌زمینه باید فوراً اعلانش را نشان دهد
         foreground()
-        if (intent?.action == STOP) TimerStore.finish(this)
+        if (intent?.action == STOP) TimerStore.running(this).keys.forEach { TimerStore.finish(this, it) }
         sync()
         return START_STICKY
     }
 
     private fun foreground() {
-        val notification = notification(TimerStore.task(this))
+        val notification = notification()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -130,9 +151,9 @@ class TimerService : Service() {
     /** دکمه‌های روی صفحه را با وضعیتِ ذخیره‌شده یکی می‌کند */
     private fun sync() {
         val pinned = TimerStore.pinned(this).toMutableList()
-        val running = TimerStore.task(this)
+        val running = TimerStore.running(this).keys
         // تایمرِ روشنی که از نسخه‌ی قبل مانده هم دکمه داشته باشد
-        if (running != null && running !in pinned) pinned.add(running)
+        for (task in running) if (task !in pinned) pinned.add(task)
         if (pinned.isEmpty() || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return
@@ -142,7 +163,7 @@ class TimerService : Service() {
         }
         for (task in pinned) {
             val b = bubbles[task] ?: create(task).also { bubbles[task] = it }
-            val live = task == running
+            val live = task in running
             // ▶ به شکلِ متن، نه ایموجی
             b.button.text = if (live) "■" else "▶\uFE0E"
             b.button.contentDescription = if (live) "توقف" else "شروع"
@@ -160,7 +181,9 @@ class TimerService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(task: String?): Notification {
+    private fun notification(): Notification {
+        val running = TimerStore.running(this)
+        val single = running.keys.singleOrNull()
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL, "تایمر", NotificationManager.IMPORTANCE_LOW)
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
@@ -175,13 +198,18 @@ class TimerService : Service() {
             this, 1, Intent(this, TimerService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         builder
             .setSmallIcon(applicationInfo.icon)
-            .setContentTitle(task ?: "تایمر متوقف است")
+            .setContentTitle(single ?: if (running.isEmpty()) "تایمر متوقف است" else "${running.size} تایمر روشن است")
+            .setContentText(if (running.size > 1) running.keys.joinToString("، ") else null)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
-        if (task != null) {
+        if (single != null) {
             @Suppress("DEPRECATION")
-            builder.setWhen(TimerStore.start(this) - TimerStore.held(this, task)).setUsesChronometer(true).addAction(0, "توقف", stop)
+            builder.setWhen(running.getValue(single) - TimerStore.held(this, single)).setUsesChronometer(true)
+        }
+        if (running.isNotEmpty()) {
+            @Suppress("DEPRECATION")
+            builder.addAction(0, if (running.size > 1) "توقفِ همه" else "توقف", stop)
         }
         return builder.build()
     }
@@ -233,8 +261,8 @@ class TimerService : Service() {
                 cornerRadius = 14 * dp
             }
             setOnClickListener {
-                // فقط یک تایمر می‌شمارد؛ قبلی خودش ثبت و متوقف می‌شود
-                if (TimerStore.task(this@TimerService) == task) TimerStore.finish(this@TimerService)
+                // هر دکمه مستقل است
+                if (task in TimerStore.running(this@TimerService)) TimerStore.finish(this@TimerService, task)
                 else TimerStore.begin(this@TimerService, task)
                 sync()
             }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/app_prefs.dart';
 import '../../services/floating_timer.dart';
+import 'goal_colors.dart';
 
 /// ویرایشِ اسمِ هدف / کار / زیرشاخه؛ سابقه‌ی ساعت‌ها و عکس‌ها گم نمی‌شود.
 Future<String?> askRename(BuildContext context, String title, String initial,
@@ -51,6 +52,7 @@ Future<void> moveStoredKey(String store, String from, String to) async {
 /// ساعت‌های ثبت‌شده و زیرشاخه‌های یک کار (یا خودِ یک زیرشاخه) با اسمِ تازه
 Future<void> renameTimerData(String from, String to) async {
   await FloatingTimer.renameTask(from, to);
+  await GoalColors.rename(from, to);
   const store = 'two_paths_branches_v1';
   final p = await AppPrefs.getInstance();
   try {
