@@ -257,7 +257,7 @@ class _TodayViewState extends State<TodayView> {
         Text(
             allDone
                 ? 'امروز قدم‌هایت را برداشتی؛ یک روز نزدیک‌تر به «${sides.act[k]}».'
-                : 'اگر امروز ${faNum(widget.profile.minutes)} دقیقه «$_nextTask» را تحمل نکنی، فردا باید این را تحمل کنی: «${sides.no[k]}»',
+                : 'اگر امروز ${faNum(widget.profile.minutes)} دقیقه «$_nextTask» را تحمل نکنی، فردا باید «${widget.profile.fears.join('، ')}» را حتی بیشتر تحمل کنی، آن هم فقط به‌خاطرِ عقب انداختنِ همین کار.',
             textAlign: TextAlign.center,
             style: TextStyle(height: 1.8, color: pal.textMain)),
         const SizedBox(height: 10),
