@@ -815,7 +815,7 @@ class _ComparisonTableState extends State<ComparisonTable> {
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(
                 color: open
-                    ? GoalColors.of(GoalColors.goal(goal))?[0] ?? _move
+                    ? GoalColors.of(GoalColors.goal(goal))?.first ?? _move
                     : pal.panelBorder,
                 width: open ? 1.6 : 1)),
         child: Column(
