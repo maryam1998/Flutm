@@ -8,6 +8,7 @@ import '../settings_sheet.dart';
 import 'admin_practice.dart';
 import 'compare_view.dart';
 import 'comparison_table.dart';
+import 'goal_colors.dart';
 import 'today_view.dart';
 import 'two_paths_data.dart';
 
@@ -159,7 +160,7 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
               ? 'تنظیم اولیه'
               : const ['خانه', 'پیشرفت', 'دو آینده: جدول مقایسه'][_view]),
           actions: [
-            if (!_loading && form)
+            if (!_loading && _profile == null && !widget.tabsAtBottom)
               IconButton(
                 tooltip: 'تنظیمات',
               icon: const Icon(Icons.settings),
@@ -384,15 +385,79 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
     );
   }
 
+  /// رنگِ ملایمِ هر سؤال در «تنظیم اولیه»
+  static const _soft = [
+    [Color(0xFF34D399), Color(0xFF38BDF8)],
+    [Color(0xFFFB7185), Color(0xFFFDBA74)],
+    [Color(0xFFA78BFA), Color(0xFFF0ABFC)],
+    [Color(0xFF60A5FA), Color(0xFFA5B4FC)],
+    [Color(0xFF2DD4BF), Color(0xFFA3E635)],
+  ];
+
+  LinearGradient _tint(WebPalette pal, List<Color> c, double alpha) =>
+      LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [
+            for (final x in c)
+              Color.alphaBlend(x.withValues(alpha: alpha), pal.panelBg)
+          ]);
+
+  /// کادرِ گزینه با گرادیانِ ملایم
+  Widget _pill(WebPalette pal, List<Color> c, String label,
+          {required bool selected, IconData? icon, VoidCallback? onTap}) =>
+      Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: _tint(pal, c, selected ? 0.45 : 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border:
+                  Border.all(color: c[0].withValues(alpha: selected ? 0.8 : 0.3)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (selected || icon != null) ...[
+                    Icon(icon ?? Icons.check, size: 16, color: pal.textMain),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(label,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w800 : FontWeight.w500,
+                            color: pal.textMain)),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _card(WebPalette pal, String title, List<Widget> children,
-      {Color? border}) {
+      {Color? border, List<Color>? tint}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: pal.panelBg,
+        gradient: tint == null ? null : _tint(pal, tint, 0.07),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border ?? pal.panelBorder, width: 1.4),
+        border: Border.all(
+            color: border ??
+                tint?.first.withValues(alpha: 0.35) ??
+                pal.panelBorder,
+            width: 1.4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -433,30 +498,25 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
   }
 
   Widget _question(WebPalette pal, String title, List<String> options,
-      Set<String> selected, void Function(String) onToggle) {
+      Set<String> selected, void Function(String) onToggle, List<Color> c) {
     final all = <String>{...options, ...selected};
-    return _card(pal, title, [
+    return _card(pal, title, tint: c, [
       Wrap(
         spacing: 8,
-        runSpacing: 4,
+        runSpacing: 8,
         children: [
           for (final o in all)
-            FilterChip(
-              label: Text(o),
-              selected: selected.contains(o),
-              onSelected: (_) => setState(() => onToggle(o)),
-            ),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 16),
-            label: const Text('خودم می‌نویسم'),
-            onPressed: () async {
-              final v = await _askCustom();
-              if (v == null || v.isEmpty || !mounted) return;
-              setState(() {
-                if (!selected.contains(v)) onToggle(v);
-              });
-            },
-          ),
+            _pill(pal, c, o,
+                selected: selected.contains(o),
+                onTap: () => setState(() => onToggle(o))),
+          _pill(pal, c, 'خودم می‌نویسم', selected: false, icon: Icons.add,
+              onTap: () async {
+            final v = await _askCustom();
+            if (v == null || v.isEmpty || !mounted) return;
+            setState(() {
+              if (!selected.contains(v)) onToggle(v);
+            });
+          }),
         ],
       ),
     ]);
@@ -467,29 +527,49 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
 
   List<Widget> _formItems(WebPalette pal) => [
         _question(pal, '۱. هدف بزرگت چیست؟', kGoalOptions,
-            _goals, _multi(_goals)),
+            _goals, _multi(_goals), _soft[0]),
         _question(pal, '۲. از چه وضعیتی می‌ترسی؟', kFearOptions, _fears,
-            _multi(_fears)),
+            _multi(_fears), _soft[1]),
         _question(pal, '۳. چه کارهایی را دوست داری؟', kLikedOptions, _liked,
-            _multi(_liked)),
+            _multi(_liked), _soft[2]),
         _question(pal, '۴. چه کاری لازم است ولی دوستش نداری؟', kNeededOptions,
-            _needed, _multi(_needed)),
-        _card(pal, '۵. روزی چند دقیقه؟', [
+            _needed, _multi(_needed), _soft[3]),
+        _card(pal, '۵. روزی چند دقیقه؟', tint: _soft[4], [
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               for (final m in const [5, 7, 10])
-                ChoiceChip(
-                  label: Text('${faNum(m)} دقیقه'),
-                  selected: _minutes == m,
-                  onSelected: (_) => setState(() => _minutes = m),
-                ),
+                _pill(pal, _soft[4], '${faNum(m)} دقیقه',
+                    selected: _minutes == m,
+                    onTap: () => setState(() => _minutes = m)),
             ],
           ),
         ]),
-        FilledButton(
-          onPressed: _ready ? _save : null,
-          child: const Text('جدول مقایسه‌ام را بساز'),
+        Opacity(
+          opacity: _ready ? 1 : 0.45,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+                gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart,
+                    end: AlignmentDirectional.bottomEnd,
+                    colors: kGradients[0]),
+                shape: const StadiumBorder()),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white,
+                shadowColor: Colors.transparent,
+                shape: const StadiumBorder(),
+                minimumSize: const Size(0, 48),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _ready ? _save : null,
+              child: const Text('جدول مقایسه‌ام را بساز'),
+            ),
+          ),
         ),
         if (!_ready)
           Padding(
@@ -500,6 +580,11 @@ class _TwoPathsScreenState extends State<TwoPathsScreen>
           ),
         if (_editing)
           TextButton(
+              style: TextButton.styleFrom(
+                  foregroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF5EEAD4)
+                          : kGradients[0][0]),
               onPressed: () => setState(() => _editing = false),
               child: const Text('انصراف')),
       ];
