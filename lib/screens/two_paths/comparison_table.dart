@@ -185,6 +185,13 @@ class FocusLine extends StatelessWidget {
 
 const _move = Color(0xFF178A7C);
 const _stay = Color(0xFF8C5A43);
+/// گرادیانِ ستونِ «اگر اقدام نکنم»
+const _stayColors = [Color(0xFF9D174D), Color(0xFFF97316)];
+
+LinearGradient _grad(List<Color> colors) => LinearGradient(
+    begin: AlignmentDirectional.topStart,
+    end: AlignmentDirectional.bottomEnd,
+    colors: colors);
 
 class ComparisonTable extends StatefulWidget {
   const ComparisonTable(
@@ -673,9 +680,9 @@ class _ComparisonTableState extends State<ComparisonTable> {
 
   Widget _table(WebPalette pal, String goal, Sides sides) {
     final line = pal.textDim.withValues(alpha: 0.25);
-    Widget head(String title, Color color) => Container(
+    Widget head(String title, List<Color> colors) => Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          color: color,
+          decoration: BoxDecoration(gradient: _grad(colors)),
           child: Text('$title\n(۶ تا ۱۲ ماه بعد)',
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -686,13 +693,18 @@ class _ComparisonTableState extends State<ComparisonTable> {
         );
     // ته‌رنگِ ملایمِ هر ستون (در حالتِ تیره، همان رنگِ سرستون با شفافیت)
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final actTint =
-        dark ? _move.withValues(alpha: 0.16) : const Color(0xFFF2FBF7);
-    final noTint =
-        dark ? _stay.withValues(alpha: 0.18) : const Color(0xFFFBF4F1);
+    // رنگِ خودِ هدف، وگرنه سبزِ گرادیانی
+    final actColors = GoalColors.of(GoalColors.goal(goal)) ?? kGradients[0];
+    Color mix(Color c) => dark
+        ? c.withValues(alpha: 0.18)
+        : Color.alphaBlend(c.withValues(alpha: 0.10), Colors.white);
+    final actTint = mix(actColors[0]);
+    final noTint = mix(_stayColors[1]);
+    final actFill = _grad([mix(actColors[0]), mix(actColors[1])]);
+    final noFill = _grad([mix(_stayColors[0]), mix(_stayColors[1])]);
     // Ink تا افکتِ لمسِ سطر روی رنگ هم دیده شود
-    Widget cell(String text, Color tint) => Ink(
-          color: tint,
+    Widget cell(String text, Gradient fill) => Ink(
+          decoration: BoxDecoration(gradient: fill),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             child: Center(
@@ -707,8 +719,10 @@ class _ComparisonTableState extends State<ComparisonTable> {
     Widget versus() => Stack(
           alignment: Alignment.center,
           children: [
-            _twoCells(Ink(height: 34, color: actTint),
-                Ink(height: 34, color: noTint), line),
+            _twoCells(
+                Ink(height: 34, decoration: BoxDecoration(gradient: actFill)),
+                Ink(height: 34, decoration: BoxDecoration(gradient: noFill)),
+                line),
             Container(
               width: 30,
               height: 30,
@@ -728,8 +742,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _twoCells(head('🌱 اگر اقدام کنم', _move),
-            head('⚠️ اگر اقدام نکنم', _stay), line),
+        _twoCells(head('🌱 اگر اقدام کنم', actColors),
+            head('⚠️ اگر اقدام نکنم', _stayColors), line),
         if (!_visual) versus(),
         if (_visual) _visualRows(goal, sides, actTint, noTint, line),
         for (var i = 0; !_visual && i < sides.dims.length; i++)
@@ -744,13 +758,17 @@ class _ComparisonTableState extends State<ComparisonTable> {
               child: _twoCells(
                   cell(
                       '${sides.act[i]}\n(${sides.dims[i]}${marked.contains(i) ? ' ✅' : ''})',
-                      actTint),
-                  cell(sides.no[i], noTint),
+                      actFill),
+                  cell(sides.no[i], noFill),
                   line),
             ),
           ),
         if (_hidden[goal]?.isNotEmpty ?? false)
           TextButton.icon(
+            style: TextButton.styleFrom(
+                foregroundColor:
+                    GoalColors.text(context, GoalColors.goal(goal)) ??
+                        (dark ? const Color(0xFF5EEAD4) : kGradients[0][0])),
             onPressed: () => _setHidden(goal, {}),
             icon: const Icon(Icons.restore),
             label: const Text('بازگرداندنِ کادرهای حذف‌شده',
@@ -1050,7 +1068,8 @@ class _ComparisonTableState extends State<ComparisonTable> {
                   onTap: () => setState(() => _tasksOpen = !_tasksOpen),
                   child: Ink(
                     decoration: BoxDecoration(
-                        gradient: GoalColors.gradient(GoalColors.goal(goal))),
+                        gradient: GoalColors.gradient(GoalColors.goal(goal)) ??
+                            _grad(kGradients[0])),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     child: Row(children: [
