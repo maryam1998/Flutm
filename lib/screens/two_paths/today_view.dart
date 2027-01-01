@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../services/app_prefs.dart';
 import '../../theme/web_palette.dart';
 import 'blend_ideas.dart';
 import 'comparison_table.dart';
@@ -27,6 +29,7 @@ class _TodayViewState extends State<TodayView> {
   int? _start;
   String? _running; // کاری که تایمرش روشن است
   Sides? _sides;
+  Map<String, List<String>> _reward = {}; // کار ← نامِ بُعدهای وصل‌شده
   Map<String, int> _finished = {}; // نقاط عطفِ تمام‌شده
 
   /// کارهای در جریان (بدونِ تمام‌شده‌ها)
@@ -82,11 +85,14 @@ class _TodayViewState extends State<TodayView> {
     final goals = widget.profile.goals;
     final sides =
         await loadSides(widget.profile, goals[DateTime.now().day % goals.length]);
+    final reward = await _loadReward(
+        await loadSides(widget.profile, widget.profile.goal));
     if (!mounted) return;
     setState(() {
       _finished = finished;
       _running = task;
       _sides = sides;
+      _reward = reward;
       _log = log;
       _start = start;
     });
@@ -273,6 +279,49 @@ class _TodayViewState extends State<TodayView> {
     );
   }
 
+  /// بُعدهایی که کاربر در «پیشرفت» به هر کار وصل کرده (با عنوان‌های ویرایش‌شده)
+  Future<Map<String, List<String>>> _loadReward(Sides sides) async {
+    final prefs = await AppPrefs.getInstance();
+    try {
+      final links = jsonDecode(prefs.getString('two_paths_dims_v1') ?? '{}')
+          as Map<String, dynamic>;
+      final all = jsonDecode(
+              prefs.getString('two_paths_progress_dims_v1') ?? '{}')
+          as Map<String, dynamic>;
+      final g = all[widget.profile.goal] as Map? ?? {};
+      final edits = g['edits'] as Map? ?? {};
+      final removed = g['removed'] as List? ?? [];
+      final count = sides.dims.length < 5 ? sides.dims.length : 5;
+      final titles = <int, String>{};
+      for (final i in [
+        for (var i = 0; i < count; i++) i,
+        for (final a in g['added'] as List? ?? []) (a as num).toInt(),
+      ]) {
+        if (removed.contains(i)) continue;
+        final title =
+            '${(edits['$i'] as Map?)?['t'] ?? (i < count ? sides.dims[i] : '')}'
+                .replaceAll('کرامت و احترام', 'احترام');
+        if (title.isNotEmpty) titles[i] = title;
+      }
+      return {
+        for (final e in links.entries)
+          e.key: [
+            for (final i in e.value as List)
+              if (titles.containsKey((i as num).toInt())) titles[i.toInt()]!,
+          ],
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  String _rewardText(String task) {
+    final from = widget.profile.fears.join('، ');
+    final dims = _reward[task] ?? const <String>[];
+    final to = dims.isEmpty ? 'استقلال' : dims.join('، ');
+    return 'پاداش: یک قدم دورتر از «$from» و نزدیک‌تر به «$to»';
+  }
+
   void _colorsChanged() {
     if (mounted) setState(() {});
   }
@@ -311,7 +360,6 @@ class _TodayViewState extends State<TodayView> {
       foregroundColor: GoalColors.text(context, task) ?? _move);
 
   Widget _taskCard(WebPalette pal, String task, int k) {
-    final sides = _sides!;
     final done = _isDone(task);
     final running = _start != null && task == _runningTask;
     final left = (running ? _target - _elapsed : _target)
@@ -327,7 +375,7 @@ class _TodayViewState extends State<TodayView> {
               color: pal.textMain)),
       const SizedBox(height: 4),
       Text(
-          'پاداش: یک قدم دورتر از «${sides.no[k]}» و نزدیک‌تر به «${sides.dims[k]}»',
+          _rewardText(task),
           style: TextStyle(fontSize: 13, height: 1.7, color: pal.textDim)),
       const SizedBox(height: 6),
       Row(children: [
